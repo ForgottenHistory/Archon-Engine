@@ -905,6 +905,14 @@ Also: an outline is drawn as one closed loop (arcs chained end to end), not sepa
 
 **How we found it:** screenshots were not enough. a Python port of the strip pipeline did it: `outline_strip.py` draws the triangles and the `v = 0.5` contour (`MODE=old/new`), and `glow_raster.py` rasterizes the glow with blend vs Max vs true distance. The spokes appeared in the first rasterized panel.
 
+### Soft UI Glows Too Strong in Linear Colour Space
+
+**Problem (2026-11):** with the project in linear colour space, UI Toolkit blends a semi-transparent sRGB sprite in linear space. Art made for a gamma-space renderer (most 2D game UIs) assumes the blend happens on the sRGB values. Over a dark background, a pixel of alpha `a` then shows at about `a^(1/2.2)` of its colour instead of `a`: a 25% glow pixel comes out near 54%. Soft glows, shadows and haze look far heavier than in the original; opaque pixels are unaffected, so most of a screen still matches its reference.
+
+**The Fix used:** for sprites that are mostly soft alpha (glows), raise their alpha to the power 2.2 when converting the art (`a' = a^2.2`). That reproduces the gamma-space look exactly over black and closely over dark backgrounds. A global fix (rendering the UI in gamma space) would change every screen at once.
+
+**Related:** cross-fading two such layers (`1 - t` and `t` opacity) keeps a faint glow's strength, as a texture lerp does; equal-power weights (`cos`, `sin`) brighten faint pixels by up to 1.4x mid-fade.
+
 ---
 
 ## Summary: GPU Debugging Workflow
