@@ -54,7 +54,8 @@ A source implements `IRecordingSource`:
 - **Read only.** Sources and notes must never change state. A recording therefore can't affect determinism, and a recorded run plays out exactly like an unrecorded one.
 - **The game calls `Record()`.** The engine can't know when a game's own tick is complete, because game systems often run in their own fixed order after the engine's hourly tick. Recording from inside the engine tick would see half-updated state.
 - **Commands are recorded synchronously.** This uses `CommandProcessor.CommandExecuted`, not the queued `CommandExecutedEvent`. A command is then stamped with the tick that ran it, and its data is available.
-- **Cost.** Writes are buffered and flushed once per game day and on `Stop`. `SessionRecorder.IsRecording` lets callers skip building note text when nothing records.
+- **Cost.** Writes are buffered and flushed once per game day and on `Stop`. `SessionRecorder.IsRecording` lets callers skip building note text when nothing records. The date column is formatted once per tick, and `ProvinceControlSource` skips its scan while `ProvinceSystem.OwnershipVersion` and `ControlVersion` haven't moved.
+- **Measured cost.** Recording is meant to stay on, so its cost is part of the recording: every source's `Record`, the daily flush and the built-in note and command rows are timed, and once a game week `notes.tsv` gets a `recording` / `cost` row: `"12.3 ms this week: DivisionsSource 4.1 flush 2.0 notes 1.5 ..."` (most first). A source that shows up there should do less per tick, e.g. check what changes daily once a day, and compare values before formatting a row.
 - **Failures are contained.** An exception in a source is logged and that source skips the tick. Recording keeps going.
 
 ## Reading recordings

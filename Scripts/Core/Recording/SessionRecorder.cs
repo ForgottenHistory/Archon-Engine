@@ -86,6 +86,10 @@ namespace Core.Recording
     ///
     /// Recording only reads state, so it never affects determinism. Writes are buffered and flushed
     /// once per game day and on Stop.
+    ///
+    /// Cost: every source's Record, the daily flush and the built-in rows (notes, commands, log) are
+    /// timed, and once a game week notes.tsv gets a row (system "recording", kind "cost") with the
+    /// milliseconds each took that week, most first, so a recording shows what recording itself costs.
     /// </summary>
     public sealed class SessionRecorder : IDisposable
     {
@@ -106,6 +110,12 @@ namespace Core.Recording
         readonly RecordingTable commands, log, notes;
         ulong lastFlushDay = ulong.MaxValue;
         bool inLog;
+        // cost: Stopwatch ticks this week per source (by type name) and for the built-in parts
+        readonly Dictionary<string, long> cost = new Dictionary<string, long>();
+        ulong costWeek = ulong.MaxValue;
+        // Date, formatted once per tick (every timed row writes it)
+        ulong dateTick = ulong.MaxValue;
+        string date;
 
         /// <summary>Start recording (stops the previous one). Returns null when the folder can't be created.</summary>
         public static SessionRecorder Start(GameState gameState, RecordingOptions options)
@@ -160,13 +170,44 @@ namespace Core.Recording
 
         public ulong Tick => GameState.Time.CurrentTick;
 
+        /// <summary>The current game time as YYYY-MM-DD HH (formatted once per tick).</summary>
         public string Date
         {
             get
             {
-                var t = GameState.Time.GetCurrentGameTime();
-                return $"{t.Year:0000}-{t.Month:00}-{t.Day:00} {t.Hour:00}";
+                ulong tick = Tick;
+                if (tick != dateTick || date == null)
+                {
+                    var t = GameState.Time.GetCurrentGameTime();
+                    date = $"{t.Year:0000}-{t.Month:00}-{t.Day:00} {t.Hour:00}";
+                    dateTick = tick;
+                }
+                return date;
             }
+        }
+
+        void Spent(string part, long since)
+        {
+            long t = System.Diagnostics.Stopwatch.GetTimestamp() - since;
+            cost[part] = cost.TryGetValue(part, out long c) ? c + t : t;
+        }
+
+        /// <summary>Once a game week: the week's cost per part as a note (recording / cost).</summary>
+        void ReportCost()
+        {
+            ulong week = Tick / (24 * 7);
+            if (week == costWeek) return;
+            bool first = costWeek == ulong.MaxValue;
+            costWeek = week;
+            if (first || cost.Count == 0) { cost.Clear(); return; }
+            var list = new List<KeyValuePair<string, long>>(cost);
+            list.Sort((a, b) => b.Value.CompareTo(a.Value));
+            double f = 1000.0 / System.Diagnostics.Stopwatch.Frequency, total = 0;
+            foreach (var kv in list) total += kv.Value * f;
+            var sb = new StringBuilder($"{total:0.0} ms this week:");
+            foreach (var kv in list) sb.Append($" {kv.Key} {kv.Value * f:0.0}");
+            cost.Clear();
+            Note("recording", "cost", 0, 0, 0, 0, sb.ToString());
         }
 
         /// <summary>A table (created on first use). Time tables start with tick and date; columns lists the rest.</summary>
@@ -193,13 +234,22 @@ namespace Core.Recording
         public void Record()
         {
             if (Stopped) return;
+            ReportCost();
             foreach (var s in sources)
             {
+                long started = System.Diagnostics.Stopwatch.GetTimestamp();
                 try { s.Record(this); }
                 catch (Exception e) { ArchonLogger.LogError($"SessionRecorder: {s.GetType().Name}.Record failed - {e.Message}", "core_recording"); }
+                Spent(s.GetType().Name, started);
             }
             ulong day = Tick / 24;
-            if (day != lastFlushDay) { lastFlushDay = day; Flush(); }
+            if (day != lastFlushDay)
+            {
+                lastFlushDay = day;
+                long started = System.Diagnostics.Stopwatch.GetTimestamp();
+                Flush();
+                Spent("flush", started);
+            }
         }
 
         /// <summary>A decision and why (notes.tsv). Zeros where a column doesn't apply. No-op when not recording.</summary>
@@ -207,7 +257,9 @@ namespace Core.Recording
         {
             var r = Current;
             if (r == null || r.notes == null) return;
+            long started = System.Diagnostics.Stopwatch.GetTimestamp();
             r.notes.Row($"{Clean(system)}\t{Clean(kind)}\t{r.Tag(country)}\t{unit}\t{province}\t{target}\t{Clean(text)}");
+            r.Spent("notes", started);
         }
 
         public void Flush()
@@ -280,7 +332,9 @@ namespace Core.Recording
         void OnCommand(ICommand command)
         {
             if (Stopped) return;
+            long started = System.Diagnostics.Stopwatch.GetTimestamp();
             commands.Row($"{command.GetType().Name}\t{Clean(Fields(command))}");
+            Spent("commands", started);
         }
 
         static string Fields(object o)
@@ -348,6 +402,7 @@ namespace Core.Recording
     /// (looked up once in Begin): per-province GetProvinceOwner/GetProvinceController calls were two hash
     /// lookups each, about 20,000 an hour on a 10,000-province map. Not event-driven on purpose: the
     /// EventBus delivers once per frame, which at high speed is several ticks late, and rows are per tick.
+    /// Skipped while ProvinceSystem's OwnershipVersion and ControlVersion haven't moved (most hours).
     /// </summary>
     public sealed class ProvinceControlSource : IRecordingSource
     {
@@ -356,6 +411,7 @@ namespace Core.Recording
         int[] stateIndex;               // each included province's index in the province state array
         ushort[] controller, owner;
         RecordingTable table;
+        int ownershipVersion = -1, controlVersion = -1;
 
         public ProvinceControlSource(Func<ushort, bool> include = null) => this.include = include;
 
@@ -393,7 +449,11 @@ namespace Core.Recording
 
         public void Record(SessionRecorder r)
         {
-            var states = r.GameState.Provinces.GetNativeData().provinceStates; // the current tick's states
+            var provinceSystem = r.GameState.Provinces;
+            if (provinceSystem.OwnershipVersion == ownershipVersion && provinceSystem.ControlVersion == controlVersion) return;
+            ownershipVersion = provinceSystem.OwnershipVersion;
+            controlVersion = provinceSystem.ControlVersion;
+            var states = provinceSystem.GetNativeData().provinceStates; // the current tick's states
             for (int k = 0; k < provinces.Length; k++)
             {
                 ushort id = provinces[k];
