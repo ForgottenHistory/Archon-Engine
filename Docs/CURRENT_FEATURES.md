@@ -430,6 +430,7 @@ This document lists all implemented features in the Archon Engine organized by c
 - **CircularBuffer** - Bounded buffers for history and event storage
 - **Result<T>** - Railway-oriented error handling with Success/Failure pattern
 - **FluentValidator** - Chainable validation with Require, Ensure, WhenValid, Match
+- **FrameBudget** - One time budget per frame (`Core.Common.FrameBudget`), shared by everything loaded over several frames: after each unit of work a coroutine yields when `FrameBudget.Spent` is true. The clock starts in EarlyUpdate. The game sets `Milliseconds`: small while the game is playable, large behind a loading screen
 
 ---
 
