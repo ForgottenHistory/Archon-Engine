@@ -444,6 +444,7 @@ This document lists all implemented features in the Archon Engine organized by c
 - **MapSystemCoordinator** - Coordinate map subsystems
 - **FastAdjacencyScanner** - Fast province adjacency scanning
 - **KeyboardFocus** (`Utils`) - Hotkey gate: `KeyDown` / `Key` say no while a UI Toolkit text field has focus, so typing doesn't fire shortcuts; the engine's camera, save and day/night keys use it
+- **Tooltips / TooltipLayer** (`Utils`) - Runtime UI Toolkit tooltips (UI Toolkit shows `tooltip` only in Editor windows): one layer per PanelSettings shows the nearest picked element's plain `tooltip` string or a `Tooltips.Set` text function (once per showing, or live), with hover delay, pointer follow and edge flipping; game hooks for markup (`Format`) and a world tooltip when the pointer is over no UI (`WorldText`, e.g. the map mode's province tooltip)
 
 ---
 

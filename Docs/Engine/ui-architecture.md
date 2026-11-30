@@ -293,10 +293,35 @@ When converting existing uGUI:
 - UI Builder Guide (visual editor)
 
 **Internal References**:
-- `Assets/Game/UI/TooltipUI.cs` - Mouse-following tooltip with smart positioning
+- `Scripts/Utils/Tooltips.cs` - Tooltips for runtime panels (see Tooltips below)
 - `Assets/Game/UI/ProvinceInfoPanel.cs` - Corner-anchored panel with color indicators
 - `Assets/Game/UI/LoadingScreenUI.cs` - Fullscreen overlay with progress bar
 - `Assets/Game/UI/CountrySelectionUI.cs` - Fullscreen overlay with button
+
+## Tooltips
+
+UI Toolkit draws an element's `tooltip` only in Editor windows; runtime panels ignore it. The engine's
+`Utils.Tooltips` and `Utils.TooltipLayer` (`Scripts/Utils/Tooltips.cs`) fill that gap, so screens never build their
+own hover labels.
+
+**Setup (game, once)**: `TooltipLayer.Create(panelSettings, sortingOrder, styleSheet, "my-tooltip")`. UI documents
+that share PanelSettings share one panel, so one layer sorted over the rest serves every screen on it. Without a
+stylesheet the label gets a plain dark box. `layer.Root` takes the game's font.
+
+**Giving an element a tooltip**:
+- A plain string: `tooltip="..."` in UXML, or `element.tooltip = ...` in code (re-read while shown, so it can change).
+- Text worked out on hover: `Tooltips.Set(element, () => text)`. With `live: true` it is worked out again every
+  `RefreshSeconds` while shown (for figures that change); otherwise once per showing, which suits expensive text
+  such as effect descriptions.
+- The layer picks the element under the pointer and walks up its parents to the first one with either, so children
+  can be `picking-mode="Ignore"` and the parent's tooltip still shows. An element with `Ignore` picking can't own one.
+
+**Behaviour**: shown after `Delay` (moving to another tooltip while one is up shows the next at once, which also covers
+a list rebuilt under the pointer), follows the pointer at `Offset`, flips to the pointer's other side at the panel's
+edges, hidden while a mouse button is held. Delays are presentation throttles in real time.
+
+**Game hooks**: `Tooltips.Format` turns the game's markup into rich text; `Tooltips.WorldText(screenPos)` gives a
+tooltip when the pointer is over no UI at all (the map), shown after `WorldDelay` once the pointer rests.
 
 ## UI Presenter Pattern for Complex Panels
 
