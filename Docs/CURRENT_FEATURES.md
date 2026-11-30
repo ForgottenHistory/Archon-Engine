@@ -143,6 +143,7 @@ This document lists all implemented features in the Archon Engine organized by c
 - **BurstBFSDistanceJob** - IJob traversing province graph using NativeAdjacencyData and NativeProvinceData
 - **NativeProvinceData** - Read-only struct exposing province owners for Burst jobs
 - **Tier-Based Scheduling** - Near countries (tier 0) processed frequently, far countries (tier 3) rarely
+- **AICadence** - Staggered cadences: work per id once every N days, spread over the period's hours by id (`IsDue`, `IsDueDaily`), deterministic on every client
 - **Event-Driven Caching** - Goals subscribe to ProvinceOwnershipChangedEvent for cache invalidation
 - **Zero Allocations** - Pre-allocated NativeArray with Allocator.Persistent
 - **Deterministic Scoring** - FixedPoint64 goal scores with ordered evaluation
