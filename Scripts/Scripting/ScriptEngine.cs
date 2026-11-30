@@ -274,6 +274,15 @@ namespace Scripting
             return meta;
         }
 
+        /// <summary>A binding met a form of a call it doesn't support (a variable kind, a statement it can't run):
+        /// counted and reported like a missing method (once per type and member), so the content can be ahead of
+        /// the game the same way.</summary>
+        public void ReportUnsupported(string type, string member)
+        {
+            MissingCalls++;
+            ReportMissing(type, member);
+        }
+
         void ReportMissing(string type, string member)
         {
             if (!missing.Add((type, member))) return;

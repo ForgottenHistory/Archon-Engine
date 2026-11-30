@@ -45,7 +45,7 @@ GAME's.
 
 | Type | What it is |
 |---|---|
-| `ScriptEngine` | One Lua world. `SetFunction`, `SetGlobal`, `GetGlobal`, `DefineType`, `Run`, `RunFile`, `Call`, `CallBool`, `CallNumber`, `LastError`, `Error`, `MissingMember`, `Missing`, `MissingCalls`, `LogMissing`, `InstructionLimit` |
+| `ScriptEngine` | One Lua world. `SetFunction`, `SetGlobal`, `GetGlobal`, `DefineType`, `Run`, `RunFile`, `Call`, `CallBool`, `CallNumber`, `LastError`, `Error`, `MissingMember`, `Missing`, `MissingCalls`, `ReportUnsupported`, `LogMissing`, `InstructionLimit` |
 | `ScriptFunction` | Delegate of a C# function scripts call: `(ref ScriptCall call)` |
 | `ScriptCall` | One call: arguments (`Count`, `[i]`, `Number`, `String`, `Bool`, `Object<T>`, `Self<T>`, `Table`, `Function`), result (`Return`, `ReturnList`), `Fail`, `Engine` |
 | `ScriptType` | A kind of object: `SetMethod`, `HasMethod`, `MethodNames` |
@@ -122,6 +122,10 @@ A script written before the GAME implements everything it calls should still loa
 `Missing` is the to-do list: every name content uses that the game does not provide yet. With a large converted
 set that list runs to hundreds of names: set `LogMissing = false` to keep them out of the log and collect them
 from `MissingMember` instead.
+
+A binding that meets a form of a call it does not support (an argument kind, a sub-feature) calls
+`ReportUnsupported(type, member)`: it is counted in `MissingCalls` and reported once through `MissingMember` like a
+missing method, so content can be ahead of the GAME in the parts of a method too.
 
 A missing trigger answers false, so a negation of it answers true. `MissingCalls` counts every call of something
 missing: read it before and after a call, and when it grew, treat the answer as "can't tell" where a wrong yes
