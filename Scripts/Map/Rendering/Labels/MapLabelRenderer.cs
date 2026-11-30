@@ -134,6 +134,8 @@ namespace Map.Rendering.Labels
             {
                 ownershipSubscription = gameState.EventBus?.Subscribe<ProvinceOwnershipChangedEvent>(OnOwnershipChanged);
                 controllerSubscription = gameState.EventBus?.Subscribe<ProvinceControllerChangedEvent>(OnControllerChanged);
+                MapLabelText.Changed += OnTextChanged;
+                textSubscribed = true;
             }
 
             ApplyStyle();
@@ -179,6 +181,15 @@ namespace Map.Rendering.Labels
         {
             try { return gameState.Provinces.GetProvinceOwner(province); }
             catch { return 0; }
+        }
+
+        private bool textSubscribed;
+
+        private void OnTextChanged(ushort country)
+        {
+            if (country == 0) return;
+            dirtyCountries.Add(country);
+            MarkChanged();
         }
 
         private void OnOwnershipChanged(ProvinceOwnershipChangedEvent e)
@@ -508,6 +519,8 @@ namespace Map.Rendering.Labels
             ownershipSubscription = null;
             controllerSubscription?.Dispose();
             controllerSubscription = null;
+            if (textSubscribed) MapLabelText.Changed -= OnTextChanged;
+            textSubscribed = false;
             job = null;
             labels.Clear();
             dirtyCountries.Clear();

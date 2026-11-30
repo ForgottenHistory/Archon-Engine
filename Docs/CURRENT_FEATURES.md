@@ -59,6 +59,7 @@ This document lists all implemented features in the Archon Engine organized by c
 - **Province Controller** - Separate controller per province (`SetProvinceController`, `ProvinceControllerChangedEvent`); map labels follow a game-chosen holder (`IMapLabelSource.GetLabelHolder`)
 - **Control Change Tick** - `ProvinceSystem.TryGetControlChangeTick`: the tick a province's effective controller (controller, else owner) last changed, false when it hasn't since the start; changes before the first tick are the starting setup. Saved with the game. For "how long has it been held" rules (conversion, integration, unrest)
 - **Runtime Border Class Hiding** - `BorderClassStyles.SetHidden(class, hide)` hides a border class while a game tool needs it, apart from the style file (survives hot reloads)
+- **Label Text Changes** - `MapLabelText.Invalidate(country)` places a country's labels again after the game renames it
 - **Region Labels** - Names of game-defined province groups (states, areas) from `IMapRegionLabelSource`, a second `MapLabelRenderer` in region mode, `regionLabels` style section, fade in when zoomed in, drawn while `MapRegionLabels.Shown`
 - **Province Development** - Economic development levels per province
 - **Province Terrain System** - Terrain type tracking and modifiers
@@ -73,7 +74,7 @@ This document lists all implemented features in the Archon Engine organized by c
 ## Country System
 
 - **Country Management** - Country data with hot/cold separation pattern
-- **Country Color System** - Color palette management with HSV golden angle distribution
+- **Country Color System** - Color palette management with HSV golden angle distribution; `SetCountryColor` during play repaints the political map
 - **Country Tag System** - String tag to numeric ID mapping (e.g., "ENG" → CountryId)
 - **Country Hot Data** - 8-byte country state for cache efficiency
 - **Country Cold Data** - Extended country information (name, government, etc.)

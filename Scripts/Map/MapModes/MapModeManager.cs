@@ -59,6 +59,7 @@ namespace Map.MapModes
 
         // State tracking
         private bool isInitialized = false;
+        private System.IDisposable colorSubscription;
         private float lastUpdateTime;
 
         // Properties
@@ -128,6 +129,9 @@ namespace Map.MapModes
 
             // Register default colorizer with MapRendererRegistry (Pattern 20)
             RegisterDefaultColorizer();
+
+            // A country's colour changed (CountrySystem.SetCountryColor): repaint its palette entry
+            colorSubscription = gameState.EventBus?.Subscribe<global::Core.Systems.CountryColorChangedEvent>(OnCountryColorChanged);
 
             isInitialized = true;
 
@@ -613,8 +617,19 @@ namespace Map.MapModes
 
         #endregion
 
+        /// <summary>One country's entry in the political palette, without rebuilding the whole palette.</summary>
+        private void OnCountryColorChanged(global::Core.Systems.CountryColorChangedEvent e)
+        {
+            var palette = dataTextures?.CountryColorPalette;
+            if (palette == null || e.CountryId >= palette.width) return;
+            palette.SetPixel(e.CountryId, 0, e.NewColor);
+            palette.Apply(false);
+        }
+
         void OnDestroy()
         {
+            colorSubscription?.Dispose();
+            colorSubscription = null;
             currentHandler?.OnDeactivate(mapMaterial);
             dataTextures?.Dispose();
             updateScheduler?.Dispose();
