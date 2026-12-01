@@ -328,24 +328,25 @@ namespace Core.Localization
         }
 
         /// <summary>
-        /// Check if byte can start an identifier
+        /// Check if byte can start an identifier. Paradox-style keys may start with a digit (8_lux_name,
+        /// 6583_german_unification_lux_name); values are always quoted, so a bare digit can only begin a key.
         /// </summary>
         [BurstCompile]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static bool IsIdentifierStart(byte b)
         {
-            return (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || b == '_';
+            return (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '_';
         }
 
         /// <summary>
-        /// Check if byte can be part of identifier
+        /// Check if byte can be part of identifier (dots too: event keys like germany.1.t)
         /// </summary>
         [BurstCompile]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static bool IsIdentifierChar(byte b)
         {
             return (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') ||
-                   (b >= '0' && b <= '9') || b == '_';
+                   (b >= '0' && b <= '9') || b == '_' || b == '.';
         }
 
         /// <summary>

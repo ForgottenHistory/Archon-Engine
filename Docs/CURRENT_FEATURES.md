@@ -59,7 +59,7 @@ This document lists all implemented features in the Archon Engine organized by c
 - **Province Controller** - Separate controller per province (`SetProvinceController`, `ProvinceControllerChangedEvent`); map labels follow a game-chosen holder (`IMapLabelSource.GetLabelHolder`)
 - **Control Change Tick** - `ProvinceSystem.TryGetControlChangeTick`: the tick a province's effective controller (controller, else owner) last changed, false when it hasn't since the start; changes before the first tick are the starting setup. Saved with the game. For "how long has it been held" rules (conversion, integration, unrest)
 - **Runtime Border Class Hiding** - `BorderClassStyles.SetHidden(class, hide)` hides a border class while a game tool needs it, apart from the style file (survives hot reloads)
-- **Label Text Changes** - `MapLabelText.Invalidate(country)` places a country's labels again after the game renames it
+- **Label Text Changes** - `MapLabelText.Invalidate(country)` places a country's labels again after the game renames it; `MapLabelText.InvalidateRegion(region)` does the same for a region label
 - **Region Labels** - Names of game-defined province groups (states, areas) from `IMapRegionLabelSource`, a second `MapLabelRenderer` in region mode, `regionLabels` style section, fade in when zoomed in, drawn while `MapRegionLabels.Shown`
 - **Province Development** - Economic development levels per province
 - **Province Terrain System** - Terrain type tracking and modifiers

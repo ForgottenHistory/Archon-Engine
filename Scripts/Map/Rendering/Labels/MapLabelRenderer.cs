@@ -135,8 +135,9 @@ namespace Map.Rendering.Labels
                 ownershipSubscription = gameState.EventBus?.Subscribe<ProvinceOwnershipChangedEvent>(OnOwnershipChanged);
                 controllerSubscription = gameState.EventBus?.Subscribe<ProvinceControllerChangedEvent>(OnControllerChanged);
                 MapLabelText.Changed += OnTextChanged;
-                textSubscribed = true;
             }
+            else MapLabelText.RegionChanged += OnTextChanged; // a renamed region: its label placed again
+            textSubscribed = true;
 
             ApplyStyle();
             ArchonLogger.Log($"MapLabelRenderer: initialized ({sw.ElapsedMilliseconds}ms readback + setup)", "map_initialization");
@@ -185,6 +186,7 @@ namespace Map.Rendering.Labels
 
         private bool textSubscribed;
 
+        // a holder's text changed: a country's, or in region mode a region's
         private void OnTextChanged(ushort country)
         {
             if (country == 0) return;
@@ -519,7 +521,11 @@ namespace Map.Rendering.Labels
             ownershipSubscription = null;
             controllerSubscription?.Dispose();
             controllerSubscription = null;
-            if (textSubscribed) MapLabelText.Changed -= OnTextChanged;
+            if (textSubscribed)
+            {
+                MapLabelText.Changed -= OnTextChanged;
+                MapLabelText.RegionChanged -= OnTextChanged;
+            }
             textSubscribed = false;
             job = null;
             labels.Clear();

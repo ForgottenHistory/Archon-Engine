@@ -37,17 +37,25 @@ namespace Map.Rendering.Labels
     }
 
     /// <summary>
-    /// GAME tells the labels that a country's text changed (a rename): its labels are placed again with the new
-    /// text, like after a change of hands. Without it, a label keeps the text it was placed with.
+    /// GAME tells the labels that a country's or a region's text changed (a rename): its labels are placed again
+    /// with the new text, like after a change of hands. Without it, a label keeps the text it was placed with.
     /// </summary>
     public static class MapLabelText
     {
         public static event System.Action<ushort> Changed;
+        public static event System.Action<ushort> RegionChanged;
 
         public static void Invalidate(ushort country) => Changed?.Invoke(country);
 
+        /// <summary>A region's text changed (IMapRegionLabelSource.GetRegionText gives the new one).</summary>
+        public static void InvalidateRegion(ushort region) => RegionChanged?.Invoke(region);
+
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void Reset() => Changed = null;
+        private static void Reset()
+        {
+            Changed = null;
+            RegionChanged = null;
+        }
     }
 
     /// <summary>Whether region labels are drawn (GAME switches them on, e.g. while a map tool needs them).</summary>
