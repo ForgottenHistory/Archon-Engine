@@ -141,10 +141,16 @@ namespace Core.Units
                 }
             }
 
-            // Cancel existing movement if any
-            if (movingUnits.ContainsKey(unitID))
+            // Cancel existing movement if any. A new order whose first leg is the one under way (same origin,
+            // same next province) keeps the time already spent on it: re-ordering a moving unit to the same
+            // place, or anywhere on through the same next province, doesn't start the leg over.
+            int elapsedTicks = 0;
+            if (movingUnits.TryGetValue(unitID, out var current))
             {
-                ArchonLogger.LogWarning($"[UnitMovementQueue] Unit {unitID} is already moving - cancelling previous movement", "core_simulation");
+                if (current.originProvinceID == unit.provinceID && current.destinationProvinceID == destinationProvinceID)
+                    elapsedTicks = System.Math.Max(0, current.totalTicks - current.ticksRemaining);
+                else
+                    ArchonLogger.LogWarning($"[UnitMovementQueue] Unit {unitID} is already moving - cancelling previous movement", "core_simulation");
                 CancelMovement(unitID);
             }
 
@@ -168,6 +174,7 @@ namespace Core.Units
 
             // Add to moving units
             var movementState = new MovementState(unit.provinceID, destinationProvinceID, movementTicks);
+            if (elapsedTicks > 0) movementState.ticksRemaining = System.Math.Max(1, movementTicks - elapsedTicks);
             movingUnits[unitID] = movementState;
 
             if (LogMoves) ArchonLogger.Log($"[UnitMovementQueue] Unit {unitID} started moving {unit.provinceID} → {destinationProvinceID} ({movementTicks} ticks)", "core_simulation");

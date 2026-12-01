@@ -443,7 +443,7 @@ This document lists all implemented features in the Archon Engine organized by c
 - **MapInitializer** - Automated setup of map subsystems
 - **MapSystemCoordinator** - Coordinate map subsystems
 - **FastAdjacencyScanner** - Fast province adjacency scanning
-- **KeyboardFocus** (`Utils`) - Hotkey gate: `KeyDown` / `Key` say no while a UI Toolkit text field has focus, so typing doesn't fire shortcuts; the engine's camera, save and day/night keys use it
+- **KeyboardFocus** (`Utils`) - Hotkey gate: `KeyDown` / `Key` say no while a UI Toolkit text field has focus, so typing doesn't fire shortcuts; the engine's camera, save and day/night keys use it; `Consume` lets the first handler of a press take it (a popup closes before the screen under it)
 - **Tooltips / TooltipLayer** (`Utils`) - Runtime UI Toolkit tooltips (UI Toolkit shows `tooltip` only in Editor windows): one layer per PanelSettings shows the nearest picked element's plain `tooltip` string or a `Tooltips.Set` text function (once per showing, or live), with hover delay, pointer follow and edge flipping; game hooks for markup (`Format`) and a world tooltip when the pointer is over no UI (`WorldText`, e.g. the map mode's province tooltip)
 - **Debug bridge** (`Engine.DebugBridge`, client `Tools~/bridge/bridge.py`) - Local TCP command line into a running game for tools and coding agents: one text line in, one JSON line out, run on the main thread between frames; built-in help, ping, time, pause, speed, advance N days (answers when done), log, screenshot; games register their own commands. Editor and development builds only
 - **Characters** (`Core.Characters.CharacterSystem`, `GameState.Characters`) - Registry of a game's people (rulers, generals, advisors): stable keys and ids in creation order, recruiting country with a per-country index, status (alive, retired, dead), game-named roles held or in reserve, traits under a role or none, flags; change events and save/load. Roles' and traits' meaning stays in the game
@@ -479,6 +479,7 @@ This document lists all implemented features in the Archon Engine organized by c
 - **GetSharedBorderProvinces** - Find provinces where two countries touch
 - **IsBridgeProvince** - Detect strategic choke points (articulation points)
 - **FindBridgeProvinces** - Find all bridge provinces in a region
+- **MinCut** (`Core.Graph`) - Maximum flow / minimum cut on a small directed graph (Dinic, integer capacities, deterministic): build once, change some capacities, solve again; `SourceSide` gives the cut's source side. For drawing lines through the province graph (what to keep and what to give up), bottlenecks, separating regions
 - **ProvinceLinkNetwork** (`Core.Graph`) - A separate network of links between provinces, each with a level (railways, roads, canals: the game decides what they mean). Stable link indices, removal by level 0, per-province link lists, `Version` for caches
 - **WidestPaths** - From one province, the best bottleneck level to every province reachable over links the caller allows (bucket queue by level, O(links + provinces), deterministic); `WidestPathResult` gives level, arriving link and hops per province, reusable without clearing
 - **AdjacencyStats** - Queryable statistics struct (ProvinceCount, AvgNeighbors, etc.)
