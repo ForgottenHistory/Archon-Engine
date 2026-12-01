@@ -39,6 +39,7 @@ namespace Core
         public AdjacencySystem Adjacencies { get; private set; }
         public PathfindingSystem Pathfinding { get; private set; }
         public DiplomacySystem Diplomacy { get; private set; }
+        public Characters.CharacterSystem Characters { get; private set; }
 
         // Query Interfaces - These provide optimized data access
         public ProvinceQueries ProvinceQueries { get; private set; }
@@ -197,6 +198,9 @@ namespace Core
 
             // 8. Diplomacy system
             Diplomacy = GetComponent<DiplomacySystem>() ?? gameObject.AddComponent<DiplomacySystem>();
+
+            // 8b. Characters (rulers, generals, advisors: the game fills it)
+            Characters = new Characters.CharacterSystem(EventBus);
 
             // 9. Query interfaces
             ProvinceQueries = new ProvinceQueries(Provinces, Countries, Adjacencies, Registries?.Provinces);

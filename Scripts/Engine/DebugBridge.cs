@@ -104,6 +104,8 @@ namespace Engine
             }
             Application.logMessageReceivedThreaded += OnLog;
             Application.quitting += Stop;          // in the editor: leaving play mode
+            // keep running while the window (the editor) isn't focused: the client is another program
+            Application.runInBackground = true;
             var go = new GameObject("DebugBridge") { hideFlags = HideFlags.HideAndDontSave };
             UnityEngine.Object.DontDestroyOnLoad(go);
             pump = go.AddComponent<Pump>();

@@ -403,6 +403,11 @@ namespace Core.SaveLoad
                 systemSerializer.SaveSystem(saveData, "UnitSystem", gameState.Units, writer => gameState.Units.SaveState(writer));
             }
 
+            if (gameState.Characters != null)
+            {
+                systemSerializer.SaveSystem(saveData, "CharacterSystem", gameState.Characters, writer => gameState.Characters.SaveState(writer));
+            }
+
             // Save GAME layer PlayerState (via callback to maintain layer separation)
             if (OnSerializePlayerState != null)
             {
@@ -483,6 +488,11 @@ namespace Core.SaveLoad
             if (gameState.Units != null)
             {
                 systemSerializer.LoadSystem(saveData, "UnitSystem", gameState.Units, reader => gameState.Units.LoadState(reader));
+            }
+
+            if (gameState.Characters != null)
+            {
+                systemSerializer.LoadSystem(saveData, "CharacterSystem", gameState.Characters, reader => gameState.Characters.LoadState(reader));
             }
 
             // Load GAME layer PlayerState (via callback to maintain layer separation)
