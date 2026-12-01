@@ -170,11 +170,20 @@ namespace Scripting
         }
 
         /// <summary>Run script source. chunkName is what errors call it ("events/harvest.lua").</summary>
-        public bool Run(string source, string chunkName)
+        public bool Run(string source, string chunkName) => Run(source, chunkName, false);
+
+        /// <summary>Run Lua source; quiet: a syntax error only sets LastError, unlogged (a tool trying whether text
+        /// is an expression). Errors while it runs are logged as usual.</summary>
+        public bool Run(string source, string chunkName, bool quiet)
         {
             LuaValue chunk;
             try { chunk = state.Load(source, "@" + chunkName); }
-            catch (Exception e) { return Fail(e.Message); }
+            catch (Exception e)
+            {
+                if (!quiet) return Fail(e.Message);
+                LastError = e.Message;
+                return false;
+            }
             return Invoke(chunk, default, default, 0, out _);
         }
 

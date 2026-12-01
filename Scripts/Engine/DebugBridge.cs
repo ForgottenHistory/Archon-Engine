@@ -1,0 +1,360 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading;
+using Core;
+using UnityEngine;
+
+namespace Engine
+{
+    /// <summary>
+    /// ENGINE: a local command line into a running game, for tools and coding agents to test the game while it plays
+    /// (Docs/Engine/debug-bridge.md). A client sends one line of text (a command and its arguments) to 127.0.0.1 on
+    /// <see cref="Port"/> and gets one line back: JSON {"ok": true|false, "text": "..."}. A connection may send
+    /// several lines. The Python client is Tools~/bridge/bridge.py.
+    ///
+    /// - Editor and development builds only: <see cref="Start"/> does nothing in a release build.
+    /// - Commands run on the main thread between frames, in order. A handler answers through its
+    ///   <see cref="Request"/> at once or later (advance answers when the days have passed, screenshot when the file is
+    ///   written); a request unanswered after <see cref="Timeout"/> fails.
+    /// - The GAME starts it (DebugBridge.Start, from its startup) and registers its own commands
+    ///   (DebugBridge.Register). Built in: help, ping, time, pause, speed, advance, log, screenshot.
+    /// - Commands that change game state should go through the game's commands or run between ticks, like player
+    ///   input: the bridge is a player at a keyboard, not a second simulation.
+    /// </summary>
+    public static class DebugBridge
+    {
+        public const int DefaultPort = 47115;
+        public static int Port { get; private set; } = DefaultPort;
+        public static float Timeout = 600f;    // seconds a request may wait for its answer
+        public static bool IsRunning => listener != null;
+
+        /// <summary>A command's call: its arguments, and its answer (Reply / Fail, once).</summary>
+        public sealed class Request
+        {
+            public readonly string Command;
+            public readonly string Args;           // the rest of the line after the command, trimmed
+            public readonly string[] Words;        // Args split on spaces
+            internal readonly ManualResetEventSlim Done = new ManualResetEventSlim(false);
+            internal bool Ok;
+            internal string Text;
+            internal float Started;
+
+            internal Request(string command, string args)
+            {
+                Command = command;
+                Args = args;
+                Words = args.Length == 0 ? Array.Empty<string>() : args.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            }
+
+            public bool Answered => Done.IsSet;
+            public void Reply(string text) { if (Done.IsSet) return; Ok = true; Text = text ?? ""; Done.Set(); }
+            public void Fail(string text) { if (Done.IsSet) return; Ok = false; Text = text ?? ""; Done.Set(); }
+        }
+
+        sealed class Entry { public string Help; public Action<Request> Handler; }
+
+        static readonly Dictionary<string, Entry> commands = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
+        static readonly ConcurrentQueue<Request> queue = new ConcurrentQueue<Request>();
+        static readonly List<Request> waiting = new List<Request>();
+        static TcpListener listener;
+        static Thread thread;
+        static Pump pump;
+
+        // the log's last lines (log command), from any thread
+        const int LogKeep = 400;
+        static readonly Queue<(string type, string text)> logLines = new Queue<(string, string)>();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void Reset()
+        {
+            Stop();
+            commands.Clear();
+            while (queue.TryDequeue(out _)) { }
+            waiting.Clear();
+            lock (logLines) logLines.Clear();
+        }
+
+        /// <summary>Register a command (case-insensitive name). The handler runs on the main thread and answers
+        /// through the request. A later registration of the same name replaces the earlier.</summary>
+        public static void Register(string name, string help, Action<Request> handler) =>
+            commands[name] = new Entry { Help = help, Handler = handler };
+
+        /// <summary>Start listening (editor and development builds; a second call does nothing).</summary>
+        public static void Start(int port = DefaultPort)
+        {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (listener != null) return;
+            RegisterBuiltIns();
+            Port = port;
+            try
+            {
+                listener = new TcpListener(IPAddress.Loopback, port);
+                listener.Start();
+            }
+            catch (SocketException e)
+            {
+                listener = null;
+                ArchonLogger.LogWarning($"DebugBridge: can't listen on 127.0.0.1:{port} ({e.Message})", "engine_bridge");
+                return;
+            }
+            Application.logMessageReceivedThreaded += OnLog;
+            Application.quitting += Stop;          // in the editor: leaving play mode
+            var go = new GameObject("DebugBridge") { hideFlags = HideFlags.HideAndDontSave };
+            UnityEngine.Object.DontDestroyOnLoad(go);
+            pump = go.AddComponent<Pump>();
+            thread = new Thread(Listen) { IsBackground = true, Name = "DebugBridge" };
+            thread.Start();
+            ArchonLogger.Log($"DebugBridge: listening on 127.0.0.1:{port}", "engine_bridge");
+#endif
+        }
+
+        public static void Stop()
+        {
+            if (listener == null) return;
+            Application.logMessageReceivedThreaded -= OnLog;
+            Application.quitting -= Stop;
+            try { listener.Stop(); } catch (SocketException) { }
+            listener = null;
+            if (pump != null) UnityEngine.Object.Destroy(pump.gameObject);
+            pump = null;
+            foreach (var r in waiting) r.Fail("the bridge stopped");
+            waiting.Clear();
+            while (queue.TryDequeue(out var q)) q.Fail("the bridge stopped");
+        }
+
+        // ---- the listener thread: read lines, queue them, write the answers ----
+
+        static void Listen()
+        {
+            var l = listener;
+            while (l != null && listener == l)
+            {
+                TcpClient client;
+                try { client = l.AcceptTcpClient(); }
+                catch (Exception) { return; }      // stopped
+                var t = new Thread(() => Serve(client)) { IsBackground = true, Name = "DebugBridge client" };
+                t.Start();
+            }
+        }
+
+        static void Serve(TcpClient client)
+        {
+            using (client)
+            using (var stream = client.GetStream())
+            using (var reader = new StreamReader(stream, new UTF8Encoding(false)))
+            using (var writer = new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" })
+            {
+                try
+                {
+                    string line;
+                    while ((line = reader.ReadLine()) != null)
+                    {
+                        line = line.Trim();
+                        if (line.Length == 0) continue;
+                        int space = line.IndexOf(' ');
+                        var request = space < 0 ? new Request(line, "") : new Request(line.Substring(0, space), line.Substring(space + 1).Trim());
+                        queue.Enqueue(request);
+                        request.Done.Wait();
+                        writer.WriteLine(Json(request.Ok, request.Text));
+                    }
+                }
+                catch (IOException) { }            // the client went away
+                catch (ObjectDisposedException) { }
+            }
+        }
+
+        // ---- the main thread: run queued commands, time out the waiting ones ----
+
+        sealed class Pump : MonoBehaviour
+        {
+            void Update() => RunQueued();
+            void OnDestroy() { if (pump == this) pump = null; }
+        }
+
+        static void RunQueued()
+        {
+            while (queue.TryDequeue(out var r))
+            {
+                r.Started = Time.realtimeSinceStartup;
+                if (!commands.TryGetValue(r.Command, out var entry))
+                {
+                    r.Fail($"unknown command '{r.Command}' (help lists them)");
+                    continue;
+                }
+                try { entry.Handler(r); }
+                catch (Exception e) { r.Fail($"{e.GetType().Name}: {e.Message}"); }
+                if (!r.Answered) waiting.Add(r);
+            }
+            for (int i = waiting.Count - 1; i >= 0; i--)
+            {
+                var r = waiting[i];
+                if (r.Answered) { waiting.RemoveAt(i); continue; }
+                if (Time.realtimeSinceStartup - r.Started > Timeout) { r.Fail("timed out"); waiting.RemoveAt(i); }
+            }
+        }
+
+        /// <summary>Run an action each frame until it returns true (a handler that answers later: advance).</summary>
+        public static void Until(Request request, Func<bool> done)
+        {
+            if (pump == null) { request.Fail("the bridge is not running"); return; }
+            pump.StartCoroutine(Wait(request, done));
+        }
+
+        static System.Collections.IEnumerator Wait(Request request, Func<bool> done)
+        {
+            while (!request.Answered)
+            {
+                bool finished;
+                try { finished = done(); }
+                catch (Exception e) { request.Fail($"{e.GetType().Name}: {e.Message}"); yield break; }
+                if (finished) yield break;
+                yield return null;
+            }
+        }
+
+        // ---- built-in commands ----
+
+        static void RegisterBuiltIns()
+        {
+            Register("help", "the commands", r =>
+            {
+                var names = new List<string>(commands.Keys);
+                names.Sort(StringComparer.OrdinalIgnoreCase);
+                var sb = new StringBuilder();
+                foreach (string n in names) sb.Append(n).Append(" - ").Append(commands[n].Help).Append('\n');
+                r.Reply(sb.ToString().TrimEnd());
+            });
+            Register("ping", "answers pong", r => r.Reply("pong"));
+            Register("time", "the date, tick, speed and whether paused", r =>
+            {
+                var time = TimeOrNull();
+                if (time == null) { r.Fail("no game running"); return; }
+                r.Reply($"{time.GetFormattedDate()} tick {time.CurrentTick} speed {time.GameSpeed} {(time.IsPaused ? "paused" : "running")}");
+            });
+            Register("pause", "pause time", r =>
+            {
+                var time = TimeOrNull();
+                if (time == null) { r.Fail("no game running"); return; }
+                time.PauseTime();
+                r.Reply(time.GetFormattedDate());
+            });
+            Register("speed", "speed N: the time multiplier (0 pauses), and run", r =>
+            {
+                var time = TimeOrNull();
+                if (time == null) { r.Fail("no game running"); return; }
+                if (r.Words.Length == 0 || !int.TryParse(r.Words[0], out int speed)) { r.Fail("speed N"); return; }
+                time.SetSpeed(speed);
+                if (speed > 0) time.StartTime();
+                r.Reply($"speed {time.GameSpeed}");
+            });
+            Register("advance", "advance N [hours]: run N days (or hours) at top speed, then pause; answers when done", r =>
+            {
+                var time = TimeOrNull();
+                if (time == null) { r.Fail("no game running"); return; }
+                if (r.Words.Length == 0 || !int.TryParse(r.Words[0], out int n) || n <= 0) { r.Fail("advance N [hours]"); return; }
+                bool hours = r.Words.Length > 1 && r.Words[1].StartsWith("hour", StringComparison.OrdinalIgnoreCase);
+                ulong target = time.CurrentTick + (ulong)(hours ? n : n * 24);
+                int speedBefore = time.GameSpeed;
+                time.SetSpeed(AdvanceSpeed);
+                time.StartTime();
+                Until(r, () =>
+                {
+                    if (time.CurrentTick < target) return false;
+                    time.PauseTime();
+                    time.SetSpeed(speedBefore > 0 ? speedBefore : 1);
+                    time.PauseTime();
+                    r.Reply($"{time.GetFormattedDate()} tick {time.CurrentTick}");
+                    return true;
+                });
+            });
+            Register("log", "log [N] [all|warnings|errors]: the log's last N lines (default 30 warnings and errors)", r =>
+            {
+                int n = 30;
+                string which = "warnings";
+                foreach (string w in r.Words)
+                {
+                    if (int.TryParse(w, out int k)) n = k;
+                    else which = w.ToLowerInvariant();
+                }
+                var lines = new List<string>();
+                lock (logLines)
+                    foreach (var (type, text) in logLines)
+                    {
+                        bool error = type == "Error" || type == "Exception" || type == "Assert";
+                        if (which == "errors" && !error) continue;
+                        if (which == "warnings" && !error && type != "Warning") continue;
+                        lines.Add($"[{type}] {text}");
+                    }
+                if (lines.Count > n) lines.RemoveRange(0, lines.Count - n);
+                r.Reply(lines.Count == 0 ? "(nothing)" : string.Join("\n", lines));
+            });
+            Register("screenshot", "screenshot [path]: the game view to a PNG (default Temp/bridge_screenshot.png); answers with the path", r =>
+            {
+                string path = r.Args.Length > 0 ? r.Args : Path.Combine(Application.dataPath, "..", "Temp", "bridge_screenshot.png");
+                path = Path.GetFullPath(path);
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                if (File.Exists(path)) File.Delete(path);
+                ScreenCapture.CaptureScreenshot(path);
+                float until = Time.realtimeSinceStartup + 10f;
+                Until(r, () =>
+                {
+                    if (File.Exists(path) && new FileInfo(path).Length > 0) { r.Reply(path); return true; }
+                    if (Time.realtimeSinceStartup > until) { r.Fail("the screenshot was not written"); return true; }
+                    return false;
+                });
+            });
+        }
+
+        /// <summary>The time multiplier advance runs at (the game sets its top speed).</summary>
+        public static int AdvanceSpeed = 50;
+
+        static Core.Systems.TimeManager TimeOrNull()
+        {
+            var engine = ArchonEngine.Instance;
+            return engine != null && engine.GameState != null ? engine.GameState.Time : null;
+        }
+
+        static void OnLog(string text, string stack, LogType type)
+        {
+            lock (logLines)
+            {
+                logLines.Enqueue((type.ToString(), type == LogType.Exception ? text + "\n" + FirstLines(stack, 4) : text));
+                while (logLines.Count > LogKeep) logLines.Dequeue();
+            }
+        }
+
+        static string FirstLines(string s, int n)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            var parts = s.Split('\n');
+            return string.Join("\n", parts, 0, Math.Min(n, parts.Length)).TrimEnd();
+        }
+
+        static string Json(bool ok, string text)
+        {
+            var sb = new StringBuilder(text.Length + 24);
+            sb.Append("{\"ok\":").Append(ok ? "true" : "false").Append(",\"text\":\"");
+            foreach (char c in text)
+            {
+                switch (c)
+                {
+                    case '"': sb.Append("\\\""); break;
+                    case '\\': sb.Append("\\\\"); break;
+                    case '\n': sb.Append("\\n"); break;
+                    case '\r': break;
+                    case '\t': sb.Append("\\t"); break;
+                    default:
+                        if (c < 0x20) sb.Append("\\u").Append(((int)c).ToString("x4"));
+                        else sb.Append(c);
+                        break;
+                }
+            }
+            return sb.Append("\"}").ToString();
+        }
+    }
+}
