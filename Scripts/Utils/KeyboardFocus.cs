@@ -66,7 +66,7 @@ namespace Utils
         {
             if (documents == null || Time.unscaledTime - documentsTime > DocumentsRefreshSeconds)
             {
-                documents = Object.FindObjectsByType<UIDocument>(FindObjectsSortMode.None);
+                documents = Object.FindObjectsByType<UIDocument>();
                 documentsTime = Time.unscaledTime;
             }
             foreach (var doc in documents)
