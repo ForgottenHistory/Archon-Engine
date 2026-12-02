@@ -113,7 +113,7 @@ namespace Map.Loading.Images
             textureManager.BindGlobalTextures();
 
             // Map mode textures (CountryColorPalette, etc.)
-            var mapModeManager = Object.FindFirstObjectByType<MapModes.MapModeManager>();
+            var mapModeManager = Object.FindAnyObjectByType<MapModes.MapModeManager>();
             if (mapModeManager != null && mapModeManager.IsInitialized)
             {
                 mapModeManager.RebindTextures();
@@ -138,7 +138,7 @@ namespace Map.Loading.Images
 
             if (logProgress)
             {
-                ArchonLogger.Log($"{GetLoaderName()}: Applied texture changes and forced GPU sync on {texture.GetInstanceID()}", "map_initialization");
+                ArchonLogger.Log($"{GetLoaderName()}: Applied texture changes and forced GPU sync on {texture.GetEntityId()}", "map_initialization");
             }
         }
     }

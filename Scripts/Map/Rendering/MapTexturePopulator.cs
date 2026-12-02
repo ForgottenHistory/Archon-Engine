@@ -441,7 +441,7 @@ namespace Map.Rendering
             }
 
             // Border dispatcher shares the same pixel index
-            var borderDispatcher = Object.FindFirstObjectByType<BorderComputeDispatcher>();
+            var borderDispatcher = Object.FindAnyObjectByType<BorderComputeDispatcher>();
             if (borderDispatcher != null)
             {
                 borderDispatcher.SetPixelIndex(pixelCoords, offsets, counts);

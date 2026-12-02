@@ -38,7 +38,7 @@ namespace StarterKit.Systems
 
         void Start()
         {
-            gameState = FindFirstObjectByType<GameState>();
+            gameState = FindAnyObjectByType<GameState>();
             if (gameState == null || gameState.Time == null)
             {
                 ArchonLogger.LogWarning("LongRunDiagnostic: GameState not ready, retrying in Update", "game_hegemon");
@@ -52,7 +52,7 @@ namespace StarterKit.Systems
             if (!isRunning)
             {
                 if (gameState == null)
-                    gameState = FindFirstObjectByType<GameState>();
+                    gameState = FindAnyObjectByType<GameState>();
                 if (gameState != null && gameState.Time != null && gameState.Time.IsInitialized)
                     BeginTracking();
                 return;

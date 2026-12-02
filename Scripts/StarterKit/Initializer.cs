@@ -163,29 +163,29 @@ namespace StarterKit
 
             // Find UI references if not assigned
             if (countrySelectionUI == null)
-                countrySelectionUI = FindFirstObjectByType<CountrySelectionUI>();
+                countrySelectionUI = FindAnyObjectByType<CountrySelectionUI>();
             if (resourceBarUI == null)
-                resourceBarUI = FindFirstObjectByType<ResourceBarUI>();
+                resourceBarUI = FindAnyObjectByType<ResourceBarUI>();
             if (timeUI == null)
-                timeUI = FindFirstObjectByType<TimeUI>();
+                timeUI = FindAnyObjectByType<TimeUI>();
             if (provinceInfoUI == null)
-                provinceInfoUI = FindFirstObjectByType<ProvinceInfoUI>();
+                provinceInfoUI = FindAnyObjectByType<ProvinceInfoUI>();
             if (unitInfoUI == null)
-                unitInfoUI = FindFirstObjectByType<UnitInfoUI>();
+                unitInfoUI = FindAnyObjectByType<UnitInfoUI>();
             if (buildingInfoUI == null)
-                buildingInfoUI = FindFirstObjectByType<BuildingInfoUI>();
+                buildingInfoUI = FindAnyObjectByType<BuildingInfoUI>();
             if (ledgerUI == null)
-                ledgerUI = FindFirstObjectByType<LedgerUI>();
+                ledgerUI = FindAnyObjectByType<LedgerUI>();
             if (toolbarUI == null)
-                toolbarUI = FindFirstObjectByType<ToolbarUI>();
+                toolbarUI = FindAnyObjectByType<ToolbarUI>();
             if (unitVisualization == null)
-                unitVisualization = FindFirstObjectByType<UnitVisualization>();
+                unitVisualization = FindAnyObjectByType<UnitVisualization>();
             if (terrainEditorUI == null)
-                terrainEditorUI = FindFirstObjectByType<ProvinceTerrainEditorUI>();
+                terrainEditorUI = FindAnyObjectByType<ProvinceTerrainEditorUI>();
             if (lobbyUI == null)
-                lobbyUI = FindFirstObjectByType<LobbyUI>();
+                lobbyUI = FindAnyObjectByType<LobbyUI>();
             if (networkInitializer == null)
-                networkInitializer = FindFirstObjectByType<NetworkInitializer>();
+                networkInitializer = FindAnyObjectByType<NetworkInitializer>();
 
             // Wait for ArchonEngine to initialize
             if (logProgress)

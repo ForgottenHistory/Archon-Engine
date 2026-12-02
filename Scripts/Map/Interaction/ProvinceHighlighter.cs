@@ -51,7 +51,7 @@ namespace Map.Interaction
         private IBorderHighlightOutline GetOutline()
         {
             if (borderDispatcher == null)
-                borderDispatcher = FindFirstObjectByType<BorderComputeDispatcher>();
+                borderDispatcher = FindAnyObjectByType<BorderComputeDispatcher>();
             return borderDispatcher != null ? borderDispatcher.GetActiveBorderRenderer() as IBorderHighlightOutline : null;
         }
 
@@ -186,7 +186,7 @@ namespace Map.Interaction
 
             if (textureManager == null)
             {
-                textureManager = FindFirstObjectByType<MapTextureManager>();
+                textureManager = FindAnyObjectByType<MapTextureManager>();
                 if (textureManager == null)
                 {
                     ArchonLogger.LogError("ProvinceHighlighter: MapTextureManager not found!", "map_interaction");
@@ -268,7 +268,7 @@ namespace Map.Interaction
 
             if (textureManager == null)
             {
-                textureManager = FindFirstObjectByType<MapTextureManager>();
+                textureManager = FindAnyObjectByType<MapTextureManager>();
                 if (textureManager == null)
                 {
                     ArchonLogger.LogError("ProvinceHighlighter: MapTextureManager not found!", "map_interaction");

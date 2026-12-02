@@ -35,12 +35,6 @@ namespace Map.Rendering
         public RenderTexture DistanceFieldBorderTexture => distanceFieldBorderTexture;
         public RenderTexture PixelPerfectBorderTexture => pixelPerfectBorderTexture;
 
-        // Legacy accessor for backwards compatibility during transition
-        [System.Obsolete("Use DistanceFieldBorderTexture or PixelPerfectBorderTexture instead")]
-        public RenderTexture DistanceFieldTexture => distanceFieldBorderTexture;
-        [System.Obsolete("Use PixelPerfectBorderTexture instead")]
-        public RenderTexture DualBorderTexture => pixelPerfectBorderTexture;
-
         public RenderTexture HighlightTexture => highlightTexture;
         public RenderTexture FogOfWarTexture => fogOfWarTexture;
 

@@ -6,7 +6,7 @@ This guide will help you understand Archon Engine and get a development environm
 
 Before starting, ensure you have:
 
-- **Unity 6000+** (2023.3+, latest LTS recommended)
+- **Unity 6000.2+** (developed on 6000.6)
 - **Git** for version control
 - Intermediate C# knowledge
 - Familiarity with Unity's component system

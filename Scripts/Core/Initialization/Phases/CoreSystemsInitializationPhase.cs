@@ -19,7 +19,7 @@ namespace Core.Initialization.Phases
             context.ReportProgress(0f, "Initializing core systems...");
 
             // Find or create GameState
-            context.GameState = Object.FindFirstObjectByType<GameState>();
+            context.GameState = Object.FindAnyObjectByType<GameState>();
             if (context.GameState == null)
             {
                 var gameStateGO = new GameObject("GameState");

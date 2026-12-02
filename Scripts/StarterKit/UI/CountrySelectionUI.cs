@@ -43,8 +43,8 @@ namespace StarterKit
             playerState = playerStateRef;
 
             // Find engine components
-            provinceSelector = FindFirstObjectByType<ProvinceSelector>();
-            provinceHighlighter = FindFirstObjectByType<ProvinceHighlighter>();
+            provinceSelector = FindAnyObjectByType<ProvinceSelector>();
+            provinceHighlighter = FindAnyObjectByType<ProvinceHighlighter>();
 
             if (provinceSelector == null)
             {

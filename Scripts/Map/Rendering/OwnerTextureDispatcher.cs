@@ -22,7 +22,6 @@ namespace Map.Rendering
         private int updateByIndexKernel;
 
         [Header("Debug")]
-        [SerializeField] private bool logPerformance = true;
         [SerializeField] private bool debugWriteProvinceIDs = false;
 
         private const int THREAD_GROUP_SIZE_FULL = 8;
@@ -320,7 +319,7 @@ namespace Map.Rendering
                 return;
             }
 
-            var gameState = FindFirstObjectByType<global::Core.GameState>();
+            var gameState = FindAnyObjectByType<global::Core.GameState>();
             if (gameState == null || gameState.ProvinceQueries == null)
             {
                 ArchonLogger.LogError("Cannot benchmark without GameState and ProvinceQueries", "map_rendering");

@@ -65,10 +65,10 @@ namespace Map.Integration
 
             // Find dependencies if not assigned
             if (textureManager == null)
-                textureManager = FindFirstObjectByType<MapTextureManager>();
+                textureManager = FindAnyObjectByType<MapTextureManager>();
 
             if (mapRenderer == null)
-                mapRenderer = FindFirstObjectByType<MapRenderer>();
+                mapRenderer = FindAnyObjectByType<MapRenderer>();
 
             // Initialize specialized components
             textureSynchronizer = new ProvinceTextureSynchronizer(dataManager, textureManager);

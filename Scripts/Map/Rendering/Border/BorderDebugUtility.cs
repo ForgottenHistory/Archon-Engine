@@ -29,10 +29,10 @@ namespace Map.Rendering.Border
         /// </summary>
         public void FillBordersWhite()
         {
-            if (textureManager == null || textureManager.DistanceFieldTexture == null)
+            if (textureManager == null || textureManager.DistanceFieldBorderTexture == null)
                 return;
 
-            RenderTexture.active = textureManager.DistanceFieldTexture;
+            RenderTexture.active = textureManager.DistanceFieldBorderTexture;
             GL.Clear(true, true, Color.white);
             RenderTexture.active = null;
 
@@ -44,10 +44,10 @@ namespace Map.Rendering.Border
         /// </summary>
         public void ClearBorders()
         {
-            if (textureManager == null || textureManager.DistanceFieldTexture == null)
+            if (textureManager == null || textureManager.DistanceFieldBorderTexture == null)
                 return;
 
-            RenderTexture.active = textureManager.DistanceFieldTexture;
+            RenderTexture.active = textureManager.DistanceFieldBorderTexture;
             GL.Clear(true, true, Color.clear);
             RenderTexture.active = null;
 

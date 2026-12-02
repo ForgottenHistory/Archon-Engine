@@ -159,7 +159,7 @@ namespace Map.MapModes
                 // Initialize colorizer with context
                 var context = new MapModeColorizerContext
                 {
-                    TextureManager = Object.FindFirstObjectByType<MapTextureManager>(),
+                    TextureManager = Object.FindAnyObjectByType<MapTextureManager>(),
                     MapWidth = dataTextures?.ProvinceDevelopmentTexture?.width ?? 5632,
                     MapHeight = dataTextures?.ProvinceDevelopmentTexture?.height ?? 2048,
                     MaxProvinces = 65536
@@ -174,7 +174,7 @@ namespace Map.MapModes
         private void InitializeTextures()
         {
             // Get the existing MapTextureManager
-            var textureManager = Object.FindFirstObjectByType<MapTextureManager>();
+            var textureManager = Object.FindAnyObjectByType<MapTextureManager>();
             if (textureManager == null)
             {
                 ArchonLogger.LogError("MapModeManager: MapTextureManager not found", "map_modes");

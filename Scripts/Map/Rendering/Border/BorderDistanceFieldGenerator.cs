@@ -20,9 +20,6 @@ namespace Map.Rendering
         // Loaded via ModLoader
         private ComputeShader distanceFieldCompute;
 
-        [Header("Distance Field Settings")]
-        [SerializeField] private int maxDistanceRadius = 16; // How far to propagate distances (pixels)
-
         [Header("Debug")]
         [SerializeField] private bool logPerformance = false;
 

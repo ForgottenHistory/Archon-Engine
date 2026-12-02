@@ -16,18 +16,6 @@ namespace Map.Loading
     public class ProvinceMapProcessor
     {
         /// <summary>
-        /// Processing progress event data
-        /// </summary>
-        public struct ProcessingProgress
-        {
-            public int ProcessedProvinces;
-            public int TotalProvinces;
-            public float ProgressPercentage;
-            public string CurrentOperation;
-        }
-
-        public event System.Action<ProcessingProgress> OnProgressUpdate;
-        /// <summary>
         /// Province map processing result for Map layer
         /// </summary>
         public struct ProvinceMapResult

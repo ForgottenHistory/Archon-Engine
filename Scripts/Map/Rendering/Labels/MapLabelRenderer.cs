@@ -238,7 +238,9 @@ namespace Map.Rendering.Labels
         private static string ResolveFontPath(string relative)
         {
             if (string.IsNullOrEmpty(relative) || !DataFileResolver.IsInitialized) return "";
-            string path = DataFileResolver.Resolve(relative);
+            // Absolute: the native font loader no longer resolves paths relative to the project
+            // folder (Unity 6.6), and a font asset whose face fails to load draws nothing.
+            string path = Path.GetFullPath(DataFileResolver.Resolve(relative));
             if (File.Exists(path)) return path;
             ArchonLogger.LogWarning($"MapLabelRenderer: label font '{relative}' not found, using a system font", "map_rendering");
             return "";

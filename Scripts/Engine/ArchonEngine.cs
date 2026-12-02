@@ -19,7 +19,7 @@ namespace Engine
     /// Main entry point for Archon Engine.
     ///
     /// This facade provides a single, clean API for GAME layer code to access
-    /// all ENGINE functionality. Instead of using FindFirstObjectByType for
+    /// all ENGINE functionality. Instead of using FindAnyObjectByType for
     /// various components, access everything through ArchonEngine.Instance.
     ///
     /// Setup:
@@ -53,7 +53,7 @@ namespace Engine
             {
                 if (instance == null)
                 {
-                    instance = FindFirstObjectByType<ArchonEngine>();
+                    instance = FindAnyObjectByType<ArchonEngine>();
                 }
                 return instance;
             }
@@ -790,7 +790,7 @@ namespace Engine
         /// </summary>
         private void InitializeCameraController()
         {
-            CameraController = FindFirstObjectByType<BaseCameraController>();
+            CameraController = FindAnyObjectByType<BaseCameraController>();
             if (CameraController != null)
             {
                 CameraController.Initialize();

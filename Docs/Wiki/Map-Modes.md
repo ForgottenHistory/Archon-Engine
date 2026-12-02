@@ -123,7 +123,7 @@ public class MyInitializer : MonoBehaviour
     {
         // ... wait for ENGINE ...
 
-        var mapModeManager = FindFirstObjectByType<MapModeManager>();
+        var mapModeManager = FindAnyObjectByType<MapModeManager>();
 
         // Create and register custom map modes
         var farmMode = new FarmDensityMapMode(

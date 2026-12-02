@@ -31,7 +31,7 @@ namespace StarterKit
         // Key: provinceId, Value: history data (lazy-loaded)
         private readonly Dictionary<ushort, ProvinceHistoryData> provinceHistories;
 
-        // Cached reference to avoid FindFirstObjectByType per event
+        // Cached reference to avoid FindAnyObjectByType per event
         private TimeManager cachedTimeManager;
 
         public ProvinceHistorySystem(GameState gameStateRef, bool log = true)

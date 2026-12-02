@@ -100,7 +100,7 @@ namespace Archon.Engine.Map
 
             // Re-activate the current map mode so per-material state (shader keywords) lands on the
             // new material, and republish map mode textures (they share names with core textures).
-            var mapModeManager = FindFirstObjectByType<MapModeManager>();
+            var mapModeManager = FindAnyObjectByType<MapModeManager>();
             if (mapModeManager != null && mapModeManager.IsInitialized)
             {
                 mapModeManager.UpdateMaterial(runtimeMaterial);
@@ -158,7 +158,7 @@ namespace Archon.Engine.Map
         {
             if (borderDispatcher == null)
             {
-                borderDispatcher = FindFirstObjectByType<BorderComputeDispatcher>();
+                borderDispatcher = FindAnyObjectByType<BorderComputeDispatcher>();
             }
 
             if (borderDispatcher == null)
@@ -168,14 +168,14 @@ namespace Archon.Engine.Map
             }
 
             // Get required systems for border initialization
-            var gameState = FindFirstObjectByType<GameState>();
+            var gameState = FindAnyObjectByType<GameState>();
             if (gameState == null)
             {
                 ArchonLogger.LogWarning("VisualStyleManager: GameState not found", "map_rendering");
                 return;
             }
 
-            var mapSystemCoordinator = FindFirstObjectByType<MapSystemCoordinator>();
+            var mapSystemCoordinator = FindAnyObjectByType<MapSystemCoordinator>();
             if (mapSystemCoordinator == null)
             {
                 ArchonLogger.LogWarning("VisualStyleManager: MapSystemCoordinator not found", "map_rendering");
@@ -210,13 +210,13 @@ namespace Archon.Engine.Map
             if (style.borders.enableBordersOnStartup)
             {
                 // Populate owner texture BEFORE detecting borders
-                var ownerDispatcher = FindFirstObjectByType<OwnerTextureDispatcher>();
+                var ownerDispatcher = FindAnyObjectByType<OwnerTextureDispatcher>();
                 if (ownerDispatcher != null && gameState.ProvinceQueries != null)
                 {
                     ownerDispatcher.PopulateOwnerTexture(gameState.ProvinceQueries);
 
                     // Force GPU sync before border detection
-                    var texManager = textureManager ?? FindFirstObjectByType<MapTextureManager>();
+                    var texManager = textureManager ?? FindAnyObjectByType<MapTextureManager>();
                     if (texManager?.ProvinceOwnerTexture != null)
                     {
                         var syncRequest = UnityEngine.Rendering.AsyncGPUReadback.Request(texManager.ProvinceOwnerTexture);
@@ -405,12 +405,12 @@ namespace Archon.Engine.Map
             // Re-find components if they weren't available at Start() time
             if (textureManager == null)
             {
-                textureManager = FindFirstObjectByType<MapTextureManager>();
+                textureManager = FindAnyObjectByType<MapTextureManager>();
             }
 
             if (borderDispatcher == null)
             {
-                borderDispatcher = FindFirstObjectByType<BorderComputeDispatcher>();
+                borderDispatcher = FindAnyObjectByType<BorderComputeDispatcher>();
             }
 
             ArchonLogger.Log($"VisualStyleManager.ReloadMaterialFromAsset: textureManager={textureManager != null}, borderDispatcher={borderDispatcher != null}", "map_rendering");

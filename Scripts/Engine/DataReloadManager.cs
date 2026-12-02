@@ -60,7 +60,7 @@ namespace Engine
                 GameState = gameState,
                 ProvinceSystem = gameState.Provinces,
                 CountrySystem = gameState.Countries,
-                TimeManager = Object.FindFirstObjectByType<Core.Systems.TimeManager>(),
+                TimeManager = Object.FindAnyObjectByType<Core.Systems.TimeManager>(),
                 EventBus = gameState.EventBus,
                 Registries = gameState.Registries,
                 OnProgress = (progress, status) =>
@@ -105,7 +105,7 @@ namespace Engine
 
             // 9. Refresh map mode palettes and rebind textures to material
             onProgress?.Invoke(90f, "Refreshing map...");
-            var mapModeManager = Object.FindFirstObjectByType<MapModeManager>();
+            var mapModeManager = Object.FindAnyObjectByType<MapModeManager>();
             mapModeManager?.RefreshTerrainPalette();
             mapModeManager?.RebindTextures();
             mapModeManager?.ForceTextureUpdate();

@@ -92,8 +92,8 @@ namespace StarterKit
             }
 
             // Find province selector for country selection
-            provinceSelector = FindFirstObjectByType<ProvinceSelector>();
-            provinceHighlighter = FindFirstObjectByType<ProvinceHighlighter>();
+            provinceSelector = FindAnyObjectByType<ProvinceSelector>();
+            provinceHighlighter = FindAnyObjectByType<ProvinceHighlighter>();
 
             // Disable province selection until we enter the lobby
             if (provinceSelector != null)

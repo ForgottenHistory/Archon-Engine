@@ -93,7 +93,7 @@ namespace Map.MapModes
             }
             else
             {
-                ArchonLogger.Log($"MapModeDataTextures: ProvinceTerrainTexture acquired - {ProvinceTerrainTexture.width}x{ProvinceTerrainTexture.height}, instance {ProvinceTerrainTexture.GetInstanceID()}", "map_initialization");
+                ArchonLogger.Log($"MapModeDataTextures: ProvinceTerrainTexture acquired - {ProvinceTerrainTexture.width}x{ProvinceTerrainTexture.height}, instance {ProvinceTerrainTexture.GetEntityId()}", "map_initialization");
             }
 
             // Create color palettes only
@@ -350,7 +350,7 @@ namespace Map.MapModes
 
             // Debug: Verify binding
             var boundTexture = Shader.GetGlobalTexture(CountryColorPaletteID);
-            ArchonLogger.Log($"MapModeDataTextures: Bound _CountryColorPalette - Expected: {CountryColorPalette?.GetInstanceID()}, Got: {boundTexture?.GetInstanceID()}", "map_initialization");
+            ArchonLogger.Log($"MapModeDataTextures: Bound _CountryColorPalette - Expected: {CountryColorPalette?.GetEntityId()}, Got: {boundTexture?.GetEntityId()}", "map_initialization");
         }
 
         private static void SetGlobalIfNotNull(int propertyId, Texture texture)

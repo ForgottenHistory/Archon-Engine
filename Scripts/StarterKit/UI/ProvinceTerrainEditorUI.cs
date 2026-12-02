@@ -90,7 +90,7 @@ namespace StarterKit
             provinceSystem = gameStateRef.Provinces;
             terrainRegistry = gameStateRef.Registries?.Terrains;
             provinceRegistry = gameStateRef.Registries?.Provinces;
-            provinceSelector = FindFirstObjectByType<ProvinceSelector>();
+            provinceSelector = FindAnyObjectByType<ProvinceSelector>();
             mapCoordinator = ArchonEngine.Instance?.MapSystemCoordinator;
             dataTextures = ArchonEngine.Instance?.MapModeManager?.DataTextures;
 

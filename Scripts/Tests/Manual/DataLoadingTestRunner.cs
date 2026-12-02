@@ -59,7 +59,7 @@ namespace Tests.Manual
         void CreateEngineInitializer()
         {
             // Find existing or create new EngineInitializer
-            gameInitializer = FindFirstObjectByType<EngineInitializer>();
+            gameInitializer = FindAnyObjectByType<EngineInitializer>();
 
             if (gameInitializer == null)
             {

@@ -68,7 +68,7 @@ git submodule add https://github.com/ForgottenHistory/Archon-Engine.git Archon-E
 4. Press Play to verify everything works
 
 ### Requirements
-- Unity 6000+ (2023.3+, latest LTS recommended)
+- Unity 6000.2+ (developed on 6000.6)
 - Universal Render Pipeline (URP)
 - Burst Compiler enabled
 - UI Toolkit

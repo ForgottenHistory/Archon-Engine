@@ -45,11 +45,11 @@ namespace Map.Core
 
             // Find references if not assigned
             if (engineInitializer == null)
-                engineInitializer = FindFirstObjectByType<EngineInitializer>();
+                engineInitializer = FindAnyObjectByType<EngineInitializer>();
             if (mapSystemCoordinator == null)
-                mapSystemCoordinator = FindFirstObjectByType<MapSystemCoordinator>();
+                mapSystemCoordinator = FindAnyObjectByType<MapSystemCoordinator>();
             if (visualStyleManager == null)
-                visualStyleManager = FindFirstObjectByType<VisualStyleManager>();
+                visualStyleManager = FindAnyObjectByType<VisualStyleManager>();
 
             // Validate
             if (engineInitializer == null)
@@ -196,7 +196,7 @@ namespace Map.Core
         /// </summary>
         private void InitializeCameraController()
         {
-            var cameraController = FindFirstObjectByType<BaseCameraController>();
+            var cameraController = FindAnyObjectByType<BaseCameraController>();
             if (cameraController != null)
             {
                 cameraController.Initialize();

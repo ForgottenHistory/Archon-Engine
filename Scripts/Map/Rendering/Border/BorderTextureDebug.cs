@@ -13,14 +13,14 @@ namespace Map.Rendering
         [MenuItem("Tools/Save DistanceField Texture to PNG")]
         public static void SaveDistanceFieldTexture()
         {
-            var textureManager = Object.FindObjectOfType<MapTextureManager>();
+            var textureManager = Object.FindAnyObjectByType<MapTextureManager>();
             if (textureManager == null)
             {
                 Debug.LogError("MapTextureManager not found!");
                 return;
             }
 
-            if (textureManager.DistanceFieldTexture == null)
+            if (textureManager.DistanceFieldBorderTexture == null)
             {
                 Debug.LogError("DistanceFieldTexture is null!");
                 return;
@@ -28,7 +28,7 @@ namespace Map.Rendering
 
             string debugDir = "Assets/Archon-Engine/Debug/Screenshots";
             string path = Path.Combine(debugDir, "distance_field_texture.png");
-            SaveRenderTextureToFile(textureManager.DistanceFieldTexture, path);
+            SaveRenderTextureToFile(textureManager.DistanceFieldBorderTexture, path);
             AssetDatabase.Refresh();
             Debug.Log($"DistanceFieldTexture saved to {path}");
         }
