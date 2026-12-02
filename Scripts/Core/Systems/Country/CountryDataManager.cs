@@ -29,6 +29,9 @@ namespace Core.Systems.Country
         // Cold data management (lazy-loaded, cached)
         private readonly Dictionary<ushort, CountryColdData> coldDataCache;
         private readonly Dictionary<ushort, string> countryTags;
+        // tag -> id, by the tag itself: the 16-bit tag hash collides (D02 and COR both pack to 5682), so a lookup by
+        // hash could return another country. Rebuilt from countryTags when they differ (a save load fills countryTags).
+        private readonly Dictionary<string, ushort> tagToId = new Dictionary<string, ushort>();
         private readonly HashSet<string> usedTags;
 
         private readonly EventBus eventBus;
@@ -80,6 +83,7 @@ namespace Core.Systems.Country
             activeCountryIds.Clear();
             coldDataCache.Clear();
             countryTags.Clear();
+            tagToId.Clear();
             usedTags.Clear();
         }
 
@@ -126,6 +130,7 @@ namespace Core.Systems.Country
             tagHashToId[tagHash] = countryId;
             idToTagHash[countryId] = tagHash;
             countryTags[countryId] = tag;
+            tagToId[tag] = countryId;
             usedTags.Add(tag);
 
             // Cache cold data if enabled
@@ -181,11 +186,13 @@ namespace Core.Systems.Country
         /// </summary>
         public ushort GetCountryIdFromTag(string tag)
         {
-            ushort tagHash = CalculateTagHash(tag);
-            if (tagHashToId.TryGetValue(tagHash, out ushort countryId))
-                return countryId;
-
-            return 0; // Unowned
+            if (string.IsNullOrEmpty(tag)) return 0;
+            if (tagToId.Count != countryTags.Count)
+            {
+                tagToId.Clear();
+                foreach (var kv in countryTags) tagToId[kv.Value] = kv.Key;
+            }
+            return tagToId.TryGetValue(tag, out ushort countryId) ? countryId : (ushort)0; // 0: unowned
         }
 
         /// <summary>

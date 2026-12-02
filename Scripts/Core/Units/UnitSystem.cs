@@ -368,6 +368,35 @@ namespace Core.Units
             }
         }
 
+        /// <summary>
+        /// Give a unit to another country (a split country's army, a unit handed over). It stays where it is; its
+        /// queued march is cancelled, since the new owner decides where it goes. Emits UnitOwnerChangedEvent.
+        /// </summary>
+        public void TransferUnit(ushort unitID, ushort newCountryID)
+        {
+            if (!HasUnit(unitID) || newCountryID == 0) return;
+
+            UnitState unit = units[unitID];
+            ushort oldCountryID = unit.countryID;
+            if (oldCountryID == newCountryID) return;
+
+            movementQueue?.CancelMovement(unitID);
+            countryUnits.Remove(oldCountryID, unitID);
+            countryUnits.Add(newCountryID, unitID);
+            unit.countryID = newCountryID;
+            units[unitID] = unit;
+
+            if (eventBus != null)
+            {
+                eventBus.Emit(new UnitOwnerChangedEvent
+                {
+                    UnitID = unitID,
+                    OldCountryID = oldCountryID,
+                    NewCountryID = newCountryID
+                });
+            }
+        }
+
         // === Cold Data Access ===
 
         /// <summary>Get or create cold data for a unit</summary>

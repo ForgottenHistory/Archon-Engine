@@ -28,6 +28,17 @@ namespace Core.Units
     }
 
     /// <summary>
+    /// Emitted when a unit changes owner (UnitSystem.TransferUnit)
+    /// </summary>
+    public struct UnitOwnerChangedEvent : IGameEvent
+    {
+        public ushort UnitID;
+        public ushort OldCountryID;
+        public ushort NewCountryID;
+        public float TimeStamp { get; set; }
+    }
+
+    /// <summary>
     /// Emitted when a unit moves to a new province
     /// </summary>
     public struct UnitMovedEvent : IGameEvent
