@@ -16,8 +16,11 @@ namespace Utils
     /// Elements are found by picking, so only elements with <c>picking-mode="Position"</c> (the default) and their
     /// parents can show one. When the pointer is over no UI at all, <see cref="WorldText"/> may give one (the map).
     ///
-    /// GAME policy plugs in through <see cref="Format"/> (its text markup to rich text) and <see cref="WorldText"/>;
-    /// the look is the game's stylesheet, passed to <see cref="TooltipLayer.Create"/>.
+    /// GAME policy plugs in through <see cref="Format"/> (its text markup to rich text), <see cref="Icon"/> (inline
+    /// images) and <see cref="WorldText"/>; the look is the game's stylesheet, passed to <see cref="TooltipLayer.Create"/>.
+    ///
+    /// Inline icons: formatted text may hold <see cref="IconStart"/> name <see cref="IconEnd"/>; the layer draws
+    /// <see cref="Icon"/>(name) there at the texture's size, in the line (text without icons is one label).
     /// </summary>
     public static class Tooltips
     {
@@ -32,6 +35,15 @@ namespace Utils
         /// <summary>Turns a tooltip's text into the label's rich text (the game's markup). Null: shown as is.</summary>
         public static Func<string, string> Format;
 
+        /// <summary>Marks an inline icon in formatted text: IconStart, the icon's name, IconEnd.</summary>
+        public const char IconStart = '\uE000', IconEnd = '\uE001';
+
+        /// <summary>The texture of an inline icon by name (null: left out).</summary>
+        public static Func<string, Texture2D> Icon;
+
+        /// <summary>The marked form of an icon, for Format to put in the text.</summary>
+        public static string IconMark(string name) => IconStart + name + IconEnd;
+
         /// <summary>The tooltip when the pointer is over no UI: given the pointer's screen position (pixels, origin
         /// bottom left, as Input.mousePosition), the text, or null/empty for none. Shown after the layer's world delay
         /// and kept up to date while it stays up.</summary>
@@ -41,6 +53,7 @@ namespace Utils
         static void Reset()
         {
             Format = null;
+            Icon = null;
             WorldText = null;
         }
 
@@ -74,13 +87,19 @@ namespace Utils
     }
 
     /// <summary>
-    /// ENGINE: draws <see cref="Tooltips"/> on top of a runtime panel: one label in its own UI document, sorted over
+    /// ENGINE: draws <see cref="Tooltips"/> on top of a runtime panel: one box in its own UI document, sorted over
     /// the others that share the panel settings (documents with the same PanelSettings share one panel, so one layer
     /// serves them all; a game with several PanelSettings makes a layer for each).
     ///
     /// Behaviour: the tooltip shows after <see cref="Delay"/> of hovering (moving on to another tooltip while one is
     /// up shows the next at once), follows the pointer, flips to the pointer's other side at the panel's edges, and
     /// hides while a mouse button is held. Delays and refreshes are presentation throttles, so they run in real time.
+    ///
+    /// Structure: <see cref="Box"/> (class "archon-tooltip" and the game's: the background, padding, width and the
+    /// inherited font) holds <see cref="Label"/> for one line of plain text, else a row per line ("archon-tooltip-row")
+    /// of text runs ("archon-tooltip-text") and images ("archon-tooltip-icon"), a run's open colour tags carried over
+    /// an icon. A line per row lets the game's stylesheet set the line spacing (UI Toolkit has no line height): the
+    /// runs' vertical margins. Without a stylesheet runs and rows have no margins.
     /// </summary>
     public sealed class TooltipLayer : MonoBehaviour
     {
@@ -97,8 +116,13 @@ namespace Utils
 
         /// <summary>The layer's root (full screen, never picked): for the game's font and stylesheets.</summary>
         public VisualElement Root { get; private set; }
-        /// <summary>The tooltip label (class "archon-tooltip" and the game's class).</summary>
+        /// <summary>The tooltip's box (class "archon-tooltip" and the game's class).</summary>
+        public VisualElement Box { get; private set; }
+        /// <summary>The text of a tooltip without icons (class "archon-tooltip-text").</summary>
         public Label Label { get; private set; }
+
+        VisualElement rows;           // the lines of a tooltip with icons or several lines
+        bool plainStyle;              // no game stylesheet: runs get no margins inline
 
         UIDocument document;
         VisualElement owner;          // the element whose tooltip is up or waiting (null: none, or the world's)
@@ -131,25 +155,32 @@ namespace Utils
             Root.style.left = 0; Root.style.top = 0; Root.style.right = 0; Root.style.bottom = 0;
             if (style != null) Root.styleSheets.Add(style);
 
-            Label = new Label { pickingMode = PickingMode.Ignore, enableRichText = true };
-            Label.AddToClassList("archon-tooltip");
-            if (!string.IsNullOrEmpty(cls)) Label.AddToClassList(cls);
-            Label.style.position = Position.Absolute;
+            Box = new VisualElement { pickingMode = PickingMode.Ignore };
+            Box.AddToClassList("archon-tooltip");
+            if (!string.IsNullOrEmpty(cls)) Box.AddToClassList(cls);
+            Box.style.position = Position.Absolute;
             if (style == null)
             {
-                Label.style.maxWidth = 380;
-                Label.style.paddingLeft = Label.style.paddingRight = 9;
-                Label.style.paddingTop = Label.style.paddingBottom = 6;
-                Label.style.backgroundColor = new Color(0.06f, 0.06f, 0.055f, 0.95f);
-                Label.style.borderLeftWidth = Label.style.borderRightWidth = Label.style.borderTopWidth = Label.style.borderBottomWidth = 1;
+                Box.style.maxWidth = 380;
+                Box.style.paddingLeft = Box.style.paddingRight = 9;
+                Box.style.paddingTop = Box.style.paddingBottom = 6;
+                Box.style.backgroundColor = new Color(0.06f, 0.06f, 0.055f, 0.95f);
+                Box.style.borderLeftWidth = Box.style.borderRightWidth = Box.style.borderTopWidth = Box.style.borderBottomWidth = 1;
                 var border = new Color(0.43f, 0.39f, 0.31f);
-                Label.style.borderLeftColor = Label.style.borderRightColor = Label.style.borderTopColor = Label.style.borderBottomColor = border;
-                Label.style.color = new Color(0.95f, 0.94f, 0.9f);
-                Label.style.fontSize = 14;
-                Label.style.whiteSpace = WhiteSpace.Normal;
+                Box.style.borderLeftColor = Box.style.borderRightColor = Box.style.borderTopColor = Box.style.borderBottomColor = border;
+                Box.style.color = new Color(0.95f, 0.94f, 0.9f);
+                Box.style.fontSize = 14;
+                Box.style.whiteSpace = WhiteSpace.Normal;
             }
-            Label.style.display = DisplayStyle.None;
-            Root.Add(Label);
+            Label = TextRun("");
+            plainStyle = style == null;
+            if (plainStyle) Zero(Label);
+            Box.Add(Label);
+            rows = new VisualElement { pickingMode = PickingMode.Ignore };
+            rows.style.display = DisplayStyle.None;
+            Box.Add(rows);
+            Box.style.display = DisplayStyle.None;
+            Root.Add(Box);
         }
 
         void Update()
@@ -219,17 +250,17 @@ namespace Utils
             if (!shown)
             {
                 shown = true;
-                Label.style.display = DisplayStyle.Flex;
-                Label.style.visibility = Visibility.Hidden;   // until laid out, so it never shows at the wrong place
+                Box.style.display = DisplayStyle.Flex;
+                Box.style.visibility = Visibility.Hidden;     // until laid out, so it never shows at the wrong place
                 revealFrame = Time.frameCount + 1;
             }
             if (formatted != text)
             {
                 text = formatted;
-                Label.text = formatted;
-                if (Label.style.visibility == Visibility.Hidden) revealFrame = Time.frameCount + 1;
+                SetText(formatted);
+                if (Box.style.visibility == Visibility.Hidden) revealFrame = Time.frameCount + 1;
             }
-            Label.BringToFront();
+            Box.BringToFront();
         }
 
         void Hide()
@@ -237,20 +268,115 @@ namespace Utils
             if (!shown) return;
             shown = false;
             text = null;
-            Label.style.display = DisplayStyle.None;
+            Box.style.display = DisplayStyle.None;
+        }
+
+        // ---- inline icons -----------------------------------------------------------------------------------
+
+        void SetText(string formatted)
+        {
+            bool icons = formatted.IndexOf(Tooltips.IconStart) >= 0 || formatted.IndexOf('\n') >= 0;
+            Label.style.display = icons ? DisplayStyle.None : DisplayStyle.Flex;
+            rows.style.display = icons ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!icons) { Label.text = formatted; return; }
+            Label.text = "";
+            rows.Clear();
+            var open = new System.Collections.Generic.List<string>();   // colour tags open where a run starts
+            foreach (string line in formatted.Split('\n'))
+            {
+                var row = new VisualElement { pickingMode = PickingMode.Ignore };
+                row.style.flexDirection = FlexDirection.Row;
+                row.style.flexWrap = Wrap.NoWrap;   // a long run wraps inside itself, beside the icon before it
+                row.style.alignItems = Align.FlexStart;   // an icon stays on the first line of a wrapped run
+                row.AddToClassList("archon-tooltip-row");
+                int at = 0;
+                while (at <= line.Length)
+                {
+                    int start = line.IndexOf(Tooltips.IconStart, at);
+                    int end = start >= 0 ? line.IndexOf(Tooltips.IconEnd, start + 1) : -1;
+                    if (start < 0 || end < 0) { AddRun(row, line.Substring(at), open); break; }
+                    AddRun(row, line.Substring(at, start - at), open);
+                    AddIcon(row, line.Substring(start + 1, end - start - 1));
+                    at = end + 1;
+                }
+                if (row.childCount == 0) AddRun(row, " ", open);   // an empty line keeps its height
+                rows.Add(row);
+            }
+        }
+
+        Label TextRun(string text)
+        {
+            var label = new Label(text) { pickingMode = PickingMode.Ignore, enableRichText = true };
+            label.AddToClassList("archon-tooltip-text");
+            if (plainStyle) Zero(label);
+            return label;
+        }
+
+        static void Zero(VisualElement e)
+        {
+            e.style.marginLeft = e.style.marginRight = e.style.marginTop = e.style.marginBottom = 0;
+            e.style.paddingLeft = e.style.paddingRight = e.style.paddingTop = e.style.paddingBottom = 0;
+        }
+
+        // a run of rich text, opening the colour tags still open before it and noting those it leaves open
+        void AddRun(VisualElement row, string run, System.Collections.Generic.List<string> open)
+        {
+            if (run.Length == 0) return;
+            string prefix = string.Concat(open);
+            Track(run, open);
+            // a label drops the spaces at its ends: keep them (indents, the gap before an icon) as no-break spaces
+            int lead = 0, trail = 0;
+            while (lead < run.Length && run[lead] == ' ') lead++;
+            while (trail < run.Length - lead && run[run.Length - 1 - trail] == ' ') trail++;
+            if (lead > 0 || trail > 0)
+                run = new string('\u00A0', lead) + run.Substring(lead, run.Length - lead - trail) + new string('\u00A0', trail);
+            var label = TextRun(prefix + run);
+            label.style.flexShrink = 1;
+            label.style.minWidth = 0;
+            label.style.whiteSpace = WhiteSpace.Normal;
+            row.Add(label);
+        }
+
+        static void Track(string run, System.Collections.Generic.List<string> open)
+        {
+            for (int i = run.IndexOf('<'); i >= 0; i = run.IndexOf('<', i + 1))
+            {
+                if (string.CompareOrdinal(run, i, "</color>", 0, 8) == 0) { if (open.Count > 0) open.RemoveAt(open.Count - 1); }
+                else if (string.CompareOrdinal(run, i, "<color=", 0, 7) == 0)
+                {
+                    int close = run.IndexOf('>', i);
+                    if (close > i) open.Add(run.Substring(i, close - i + 1));
+                }
+            }
+        }
+
+        void AddIcon(VisualElement row, string name)
+        {
+            var tex = Tooltips.Icon?.Invoke(name);
+            if (tex == null) return;
+            var icon = new VisualElement { pickingMode = PickingMode.Ignore };
+            icon.style.backgroundImage = new StyleBackground(tex);
+            icon.style.width = tex.width;
+            icon.style.height = tex.height;
+            icon.style.flexShrink = 0;
+            icon.AddToClassList("archon-tooltip-icon");
+            // taller than the text: overlap the lines around rather than push them apart
+            float over = Mathf.Max(0f, tex.height - Box.resolvedStyle.fontSize) / 2f;
+            icon.style.marginTop = icon.style.marginBottom = -Mathf.Floor(over);
+            row.Add(icon);
         }
 
         void Place(Vector2 at)
         {
             Rect area = Root.layout;
-            Vector2 size = Label.layout.size;
+            Vector2 size = Box.layout.size;
             if (float.IsNaN(size.x) || float.IsNaN(area.width)) return;
             float x = at.x + Offset.x, y = at.y + Offset.y;
             if (x + size.x > area.width) x = at.x - size.x - 4f;     // no room on the right: the pointer's left
             if (y + size.y > area.height) y = at.y - size.y - 4f;    // no room below: above the pointer
-            Label.style.left = Mathf.Max(0f, x);
-            Label.style.top = Mathf.Max(0f, y);
-            if (Time.frameCount >= revealFrame) Label.style.visibility = Visibility.Visible;
+            Box.style.left = Mathf.Max(0f, x);
+            Box.style.top = Mathf.Max(0f, y);
+            if (Time.frameCount >= revealFrame) Box.style.visibility = Visibility.Visible;
         }
     }
 }

@@ -306,7 +306,8 @@ own hover labels.
 
 **Setup (game, once)**: `TooltipLayer.Create(panelSettings, sortingOrder, styleSheet, "my-tooltip")`. UI documents
 that share PanelSettings share one panel, so one layer sorted over the rest serves every screen on it. Without a
-stylesheet the label gets a plain dark box. `layer.Root` takes the game's font.
+stylesheet the box gets a plain dark look. `layer.Root` takes the game's font; `layer.Box` (class `archon-tooltip`
+plus the game's) is the styled box.
 
 **Giving an element a tooltip**:
 - A plain string: `tooltip="..."` in UXML, or `element.tooltip = ...` in code (re-read while shown, so it can change).
@@ -322,6 +323,13 @@ edges, hidden while a mouse button is held. Delays are presentation throttles in
 
 **Game hooks**: `Tooltips.Format` turns the game's markup into rich text; `Tooltips.WorldText(screenPos)` gives a
 tooltip when the pointer is over no UI at all (the map), shown after `WorldDelay` once the pointer rests.
+
+**Inline icons**: `Format` may put `Tooltips.IconMark(name)` in the text; `Tooltips.Icon(name)` gives its texture
+(null: left out). Text with icons or several lines is laid out as a row per line (`archon-tooltip-row`) of text runs
+(`archon-tooltip-text`) and images (`archon-tooltip-icon`); a run wraps beside the icon before it, and open colour
+tags carry over an icon. The runs' vertical margins in the game's stylesheet set the line spacing (UI Toolkit has no
+line height). Bitmap (static) font assets can't be used: the Advanced Text Generator refuses them
+([log](../Log/2026/12/02/2-tooltip-inline-icons.md)).
 
 ## UI Presenter Pattern for Complex Panels
 
