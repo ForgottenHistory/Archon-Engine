@@ -104,6 +104,8 @@ namespace Core.SaveLoad
                 saveDateTicks = saveData.saveDateTicks,
                 currentTick = saveData.currentTick,
                 gameSpeed = saveData.gameSpeed,
+                playerTag = saveData.playerTag,
+                gameTimeHours = saveData.gameTimeHours,
                 saveFormatVersion = CURRENT_FORMAT_VERSION,
                 compressedPayloadSize = compressedPayload.Length,
                 flags = 1 // bit 0 = compressed
@@ -205,6 +207,8 @@ namespace Core.SaveLoad
                 currentTick = metadata.currentTick,
                 gameSpeed = metadata.gameSpeed,
                 scenarioName = metadata.scenarioName,
+                playerTag = metadata.playerTag,
+                gameTimeHours = metadata.gameTimeHours,
                 expectedChecksum = storedChecksum
             };
 

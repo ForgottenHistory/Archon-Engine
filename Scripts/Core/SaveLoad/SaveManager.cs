@@ -21,6 +21,10 @@ namespace Core.SaveLoad
     /// - Systems serialize their own data via OnSave/OnLoad
     /// - Dependency order handled by SystemRegistry
     /// - GAME layer hooks OnPostLoadFinalize for game-specific finalization
+    /// - GAME layer state goes in named sections (RegisterSection): each its own byte block with a version,
+    ///   saved after the engine systems and loaded after them in registration order. A section the file lacks
+    ///   is skipped (its owner keeps what it has: OnSectionMissing tells it).
+    /// - GameSavedEvent / GameLoadedEvent go out on the EventBus after a save / load.
     ///
     /// Usage:
     /// saveManager.SaveGame("my_save");
@@ -62,6 +66,44 @@ namespace Core.SaveLoad
         // GAME layer PlayerState serialization (ENGINE stores as opaque byte[], GAME interprets)
         public System.Func<byte[]> OnSerializePlayerState;
         public System.Action<byte[]> OnDeserializePlayerState;
+
+        /// <summary>GAME: the player's country tag, written to the header (save lists show it without reading
+        /// the payload).</summary>
+        public System.Func<string> OnPlayerTag;
+
+        /// <summary>GAME: a registered section the loaded file doesn't have (its name).</summary>
+        public System.Action<string> OnSectionMissing;
+
+        private sealed class Section
+        {
+            public string Name;
+            public int Version;
+            public System.Action<BinaryWriter> Save;
+            public System.Action<BinaryReader, int> Load;
+        }
+
+        private readonly System.Collections.Generic.List<Section> sections = new System.Collections.Generic.List<Section>();
+        private const string SectionPrefix = "section:";
+
+        /// <summary>
+        /// GAME: add a named section. save writes the section's state; load reads it back with the version it was
+        /// written with (so a newer reader can still read an older section). Registering a name again replaces it.
+        /// </summary>
+        public void RegisterSection(string name, int version, System.Action<BinaryWriter> save, System.Action<BinaryReader, int> load)
+        {
+            sections.RemoveAll(x => x.Name == name);
+            sections.Add(new Section { Name = name, Version = version, Save = save, Load = load });
+        }
+
+        public void UnregisterSection(string name) => sections.RemoveAll(x => x.Name == name);
+
+        /// <summary>The directory saves are written to.</summary>
+        public string SaveDirectory => saveDirectory ?? (saveDirectory = GetSaveDirectory());
+
+        /// <summary>The full path of a save by name.</summary>
+        public string GetSavePath(string saveName) => GetSaveFilePath(saveName);
+
+        public bool SaveExists(string saveName) => !string.IsNullOrEmpty(saveName) && File.Exists(GetSaveFilePath(saveName));
 
         void Awake()
         {
@@ -151,6 +193,7 @@ namespace Core.SaveLoad
                 {
                     ArchonLogger.Log($"SaveManager: ✓ Save completed - {filePath}", "core_saveload");
                 }
+                gameState.EventBus?.Emit(new GameSavedEvent { SaveName = saveName, CurrentTick = saveData.currentTick });
 
                 return true;
             }
@@ -251,6 +294,7 @@ namespace Core.SaveLoad
                 {
                     ArchonLogger.Log($"SaveManager: ✓ Load completed - {filePath}", "core_saveload");
                 }
+                gameState.EventBus?.Emit(new GameLoadedEvent { SaveName = saveName, CurrentTick = saveData.currentTick });
 
                 return true;
             }
@@ -364,6 +408,9 @@ namespace Core.SaveLoad
 
             data.currentTick = gameState.Time?.CurrentTick ?? 0;
             data.gameSpeed = 1;
+            data.playerTag = OnPlayerTag?.Invoke();
+            if (gameState.Time != null && gameState.Time.IsInitialized)
+                data.gameTimeHours = gameState.Time.GetCurrentGameTime().ToTotalHours();
 
             return data;
         }
@@ -453,6 +500,21 @@ namespace Core.SaveLoad
                     ArchonLogger.LogWarning($"SaveManager: {gameSystem.SystemName} does not implement OnSave", "core_saveload");
                 }
             }
+
+            // GAME layer sections, in registration order
+            foreach (var section in sections)
+            {
+                using (var ms = new MemoryStream())
+                using (var writer = new BinaryWriter(ms))
+                {
+                    writer.Write(section.Version);
+                    section.Save(writer);
+                    writer.Flush();
+                    saveData.SetSystemData(SectionPrefix + section.Name, ms.ToArray());
+                }
+                if (logSaveLoadOperations)
+                    ArchonLogger.Log($"SaveManager: Saved section {section.Name}", "core_saveload");
+            }
         }
 
         private void CallOnLoadForAllSystems(SaveGameData saveData)
@@ -539,6 +601,26 @@ namespace Core.SaveLoad
                 {
                     ArchonLogger.LogWarning($"SaveManager: {gameSystem.SystemName} does not implement OnLoad", "core_saveload");
                 }
+            }
+
+            // GAME layer sections, in registration order
+            foreach (var section in sections)
+            {
+                byte[] bytes = saveData.GetSystemData<byte[]>(SectionPrefix + section.Name);
+                if (bytes == null)
+                {
+                    ArchonLogger.LogWarning($"SaveManager: the save has no section {section.Name}", "core_saveload");
+                    OnSectionMissing?.Invoke(section.Name);
+                    continue;
+                }
+                using (var ms = new MemoryStream(bytes))
+                using (var reader = new BinaryReader(ms))
+                {
+                    int version = reader.ReadInt32();
+                    section.Load(reader, version);
+                }
+                if (logSaveLoadOperations)
+                    ArchonLogger.Log($"SaveManager: Loaded section {section.Name}", "core_saveload");
             }
         }
 

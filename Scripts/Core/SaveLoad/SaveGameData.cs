@@ -21,7 +21,8 @@ namespace Core.SaveLoad
         private const int GAME_VERSION_SIZE = 32;     // 32 bytes = 16 chars UTF-16
         // Remaining: 8 (dateTicks) + 8 (currentTick) + 4 (gameSpeed) + 4 (saveFormatVersion)
         //          + 4 (provinceCount) + 4 (countryCount) + 4 (payloadSize) + 4 (flags)
-        //          + 56 (reserved) = 96 bytes
+        //          + 16 (playerTag) + 8 (gameTimeHours) + 32 (reserved) = 96 bytes
+        private const int PLAYER_TAG_SIZE = 16;       // 16 bytes = 8 chars UTF-16
         // Total: 64 + 64 + 32 + 96 = 256
 
         public string saveName;
@@ -35,6 +36,10 @@ namespace Core.SaveLoad
         public int countryCount;
         public int compressedPayloadSize;
         public int flags; // bit 0: compressed
+        /// <summary>The player's country tag when saved (a save list's flag); empty in older saves.</summary>
+        public string playerTag;
+        /// <summary>The game date when saved, as GameTime total hours (GameTime.FromTotalHours); 0 in older saves.</summary>
+        public long gameTimeHours;
 
         public DateTime SaveDate => new DateTime(saveDateTicks);
         public bool IsCompressed => (flags & 1) != 0;
@@ -58,6 +63,8 @@ namespace Core.SaveLoad
             writer.Write(countryCount);
             writer.Write(compressedPayloadSize);
             writer.Write(flags);
+            WriteFixedString(writer, playerTag, PLAYER_TAG_SIZE);
+            writer.Write(gameTimeHours);
 
             // Pad remaining bytes to reach exactly SIZE
             long written = writer.BaseStream.Position - startPos;
@@ -85,7 +92,9 @@ namespace Core.SaveLoad
                 provinceCount = reader.ReadInt32(),
                 countryCount = reader.ReadInt32(),
                 compressedPayloadSize = reader.ReadInt32(),
-                flags = reader.ReadInt32()
+                flags = reader.ReadInt32(),
+                playerTag = ReadFixedString(reader, PLAYER_TAG_SIZE),
+                gameTimeHours = reader.ReadInt64()
             };
 
             // Skip remaining padding
@@ -178,6 +187,16 @@ namespace Core.SaveLoad
         /// Scenario name (e.g., "1444 Start")
         /// </summary>
         public string scenarioName;
+
+        /// <summary>
+        /// The player's country tag (shown in save lists without reading the payload)
+        /// </summary>
+        public string playerTag;
+
+        /// <summary>
+        /// The game date when saved (GameTime total hours)
+        /// </summary>
+        public long gameTimeHours;
 
         // ====================================================================
         // SYSTEM DATA - Each system populates its section
