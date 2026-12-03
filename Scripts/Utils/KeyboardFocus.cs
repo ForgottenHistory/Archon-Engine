@@ -10,6 +10,8 @@ namespace Utils
     /// looked up again every couple of seconds).
     /// Consume: the first handler of a key press can take it, so KeyDown says no to every later reader that frame.
     /// A popup that should close before the screen under it reads Escape early (DefaultExecutionOrder) and consumes it.
+    /// Block: a modal window (a pause menu) takes every hotkey while it is up; KeyDown and Key say no to everyone, and
+    /// the window reads its own keys with Input directly.
     /// </summary>
     public static class KeyboardFocus
     {
@@ -19,6 +21,7 @@ namespace Utils
         static float documentsTime = float.NegativeInfinity;
         static int consumedFrame = -1;
         static readonly System.Collections.Generic.HashSet<KeyCode> consumed = new System.Collections.Generic.HashSet<KeyCode>();
+        static readonly System.Collections.Generic.HashSet<object> blockers = new System.Collections.Generic.HashSet<object>();
         const float DocumentsRefreshSeconds = 2f; // presentation throttle: real time
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -30,7 +33,16 @@ namespace Utils
             documentsTime = float.NegativeInfinity;
             consumedFrame = -1;
             consumed.Clear();
+            blockers.Clear();
         }
+
+        /// <summary>A modal window takes every hotkey until Unblock with the same owner.</summary>
+        public static void Block(object owner) => blockers.Add(owner);
+
+        public static void Unblock(object owner) => blockers.Remove(owner);
+
+        /// <summary>A modal window holds the hotkeys (KeyDown and Key say no).</summary>
+        public static bool Blocked => blockers.Count > 0;
 
         /// <summary>A UI Toolkit text field has keyboard focus (the player is typing).</summary>
         public static bool Typing
@@ -46,8 +58,9 @@ namespace Utils
             }
         }
 
-        /// <summary>Input.GetKeyDown, except while typing or once a handler consumed the press this frame.</summary>
-        public static bool KeyDown(KeyCode key) => !Typing && !IsConsumed(key) && Input.GetKeyDown(key);
+        /// <summary>Input.GetKeyDown, except while typing, while a modal window blocks hotkeys, or once a handler
+        /// consumed the press this frame.</summary>
+        public static bool KeyDown(KeyCode key) => !Typing && !Blocked && !IsConsumed(key) && Input.GetKeyDown(key);
 
         /// <summary>This frame's press of the key is handled: KeyDown says no to everyone else until the next frame.</summary>
         public static void Consume(KeyCode key)
@@ -59,8 +72,8 @@ namespace Utils
         /// <summary>A handler took this frame's press of the key.</summary>
         public static bool IsConsumed(KeyCode key) => consumedFrame == Time.frameCount && consumed.Contains(key);
 
-        /// <summary>Input.GetKey, except while typing.</summary>
-        public static bool Key(KeyCode key) => !Typing && Input.GetKey(key);
+        /// <summary>Input.GetKey, except while typing or while a modal window blocks hotkeys.</summary>
+        public static bool Key(KeyCode key) => !Typing && !Blocked && Input.GetKey(key);
 
         static bool FindFocusedText()
         {
