@@ -56,7 +56,8 @@ namespace Map.Rendering.DayNight
     /// labels). The sun follows the game hour (smoothed between ticks) and, with Seasons, the date.
     ///
     /// Toggle at runtime with Enabled / Toggle() or the style's ToggleKey; the style's Enabled is
-    /// the starting state.
+    /// the starting state until the player toggles it. The player's choice (the key or Toggle())
+    /// is remembered per machine in PlayerPrefs and wins over the style's Enabled from then on.
     /// </summary>
     public class MapDayNight : MonoBehaviour
     {
@@ -69,6 +70,7 @@ namespace Map.Rendering.DayNight
         private const double SnapHours = 48.0;      // bigger jumps (loads, date changes) snap
 
         private static MapDayNight instance;
+        private const string PrefKey = "Archon.MapDayNight.Enabled";
 
         private GameState gameState;
         private int mapWidth;
@@ -84,7 +86,27 @@ namespace Map.Rendering.DayNight
             set { if (instance != null) instance.enabledState = value; }
         }
 
-        public static void Toggle() => Enabled = !Enabled;
+        /// <summary>Player toggle: flips the state and remembers it for the next session.</summary>
+        public static void Toggle()
+        {
+            if (instance != null) instance.SetByPlayer(!instance.enabledState);
+        }
+
+        private void SetByPlayer(bool on)
+        {
+            enabledState = on;
+            PlayerPrefs.SetInt(PrefKey, on ? 1 : 0);
+            PlayerPrefs.Save();
+            ArchonLogger.Log($"MapDayNight: {(on ? "on" : "off")}", "map_rendering");
+        }
+
+        /// <summary>Starting state: the player's remembered choice, else the style's Enabled.
+        /// A style without day/night (no toggle key) stays off whatever was remembered.</summary>
+        private static bool StartState(MapDayNightStyle style)
+        {
+            if (style.ToggleKey == KeyCode.None || !PlayerPrefs.HasKey(PrefKey)) return style.Enabled;
+            return PlayerPrefs.GetInt(PrefKey) != 0;
+        }
 
         public void Initialize(MapTextureManager textureManager, GameState state)
         {
@@ -102,8 +124,11 @@ namespace Map.Rendering.DayNight
             var previous = first ? null : lastStyle;
             appliedStyleVersion = MapDayNightStyles.Version;
             var style = MapDayNightStyles.Current;
-            // The style sets the starting state; a reload only changes it if the file's value changed
-            if (first || previous == null || previous.Enabled != style.Enabled)
+            // The first real style sets the starting state (the remembered choice first); a hot
+            // reload only changes it if the file's value changed
+            if (first || previous == null || previous.ToggleKey == KeyCode.None)
+                enabledState = StartState(style);
+            else if (previous.Enabled != style.Enabled)
                 enabledState = style.Enabled;
             lastStyle = style;
         }
@@ -117,10 +142,7 @@ namespace Map.Rendering.DayNight
 
             var style = MapDayNightStyles.Current;
             if (style.ToggleKey != KeyCode.None && global::Utils.KeyboardFocus.KeyDown(style.ToggleKey))
-            {
-                enabledState = !enabledState;
-                ArchonLogger.Log($"MapDayNight: {(enabledState ? "on" : "off")}", "map_rendering");
-            }
+                SetByPlayer(!enabledState);
 
             float target = enabledState ? Mathf.Clamp01(style.Opacity) : 0f;
             float step = style.FadeSeconds > 0 ? Time.unscaledDeltaTime / style.FadeSeconds * Mathf.Max(Mathf.Clamp01(style.Opacity), 0.01f) : 1f;
