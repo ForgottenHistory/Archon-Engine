@@ -275,6 +275,38 @@ public class UnitMoveHandler : MonoBehaviour
 }
 ```
 
+## Unit Layers
+
+A game with kinds of units that never mix (fleets at sea beside armies on land) can keep each kind in a **unit
+layer** of its own: a separate `Core.Units.UnitSystem` with its own IDs, province and country mappings, movement
+queue (`ArrivalBlocker`, `LegTicks`, `TicksPerDay`) and save section. Code written for one kind then never sees the
+other: combat or supply over `GameState.Units` doesn't meet a ship.
+
+```csharp
+// When the game sets up its systems, before any save is loaded
+UnitSystem fleets = gameState.CreateUnitLayer("fleets", initialCapacity: 4000);
+
+ushort taskForce = fleets.CreateUnit(portProvinceId, countryId, unitTypeId, shipCount);
+fleets.MovementQueue.TicksPerDay = 24;
+```
+
+- `GameState.Units` is layer 0 ("units"). `GameState.UnitLayers` lists every layer; `GetUnitLayer(name)` and
+  `GetUnitLayer(byte)` find one. Creating a layer that exists returns it.
+- Each layer is saved as the section `"UnitSystem:" + name`, and disposed with `GameState`.
+- Every unit and movement event carries `Layer`. IDs overlap between layers (each starts at 1), so a handler that
+  follows one kind of unit checks it first, and looks units up in `GameState.GetUnitLayer(evt.Layer)`:
+
+```csharp
+gameState.EventBus.Subscribe<UnitDestroyedEvent>(e =>
+{
+    if (e.Layer != 0) return;   // armies only
+    OnDivisionDestroyed(e.UnitID);
+});
+```
+
+- Pathfinding is per call: give a layer's moves their own `IMovementCostCalculator` through
+  `PathOptions.CostCalculator` (water only, for ships).
+
 ## Integration with Pathfinding
 
 The ENGINE provides A* pathfinding:
@@ -297,7 +329,7 @@ foreach (var province in path)
 ## Best Practices
 
 1. **Use commands** for player actions (enables undo, network sync)
-2. **Subscribe to ENGINE events** for unit state changes
+2. **Subscribe to ENGINE events** for unit state changes, checking `evt.Layer` if the game has unit layers
 3. **Query via GAME layer** when you need unit type info
 4. **Query via ENGINE layer** for raw unit state
 5. **JSON5 for definitions** - easy to mod

@@ -36,6 +36,40 @@ namespace Core
         public ModifierSystem Modifiers { get; private set; }
         public ResourceSystem Resources { get; private set; }
         public UnitSystem Units { get; private set; }
+
+        /// <summary>
+        /// Every unit layer, by layer number: [0] is Units, then those a game adds with CreateUnitLayer (fleets
+        /// beside armies). See UnitSystem.Layer.
+        /// </summary>
+        public IReadOnlyList<UnitSystem> UnitLayers => unitLayers;
+        private readonly List<UnitSystem> unitLayers = new List<UnitSystem>();
+
+        /// <summary>
+        /// Add a unit layer: a UnitSystem of its own (IDs, mappings, movement queue, save section "UnitSystem:" +
+        /// name) whose events carry its layer number. Call it when the game sets up its systems, before a save
+        /// is loaded; the same name returns the layer made before.
+        /// </summary>
+        public UnitSystem CreateUnitLayer(string name, int initialCapacity = 10000)
+        {
+            var existing = GetUnitLayer(name);
+            if (existing != null) return existing;
+            if (unitLayers.Count > byte.MaxValue)
+                throw new System.InvalidOperationException("GameState: at most 256 unit layers");
+            var layer = new UnitSystem(initialCapacity, EventBus, (byte)unitLayers.Count, name);
+            unitLayers.Add(layer);
+            return layer;
+        }
+
+        /// <summary>The unit layer of that name, or null.</summary>
+        public UnitSystem GetUnitLayer(string name)
+        {
+            foreach (var l in unitLayers)
+                if (l.Name == name) return l;
+            return null;
+        }
+
+        /// <summary>The unit layer of that number (an event's Layer), or null.</summary>
+        public UnitSystem GetUnitLayer(byte layer) => layer < unitLayers.Count ? unitLayers[layer] : null;
         public AdjacencySystem Adjacencies { get; private set; }
         public PathfindingSystem Pathfinding { get; private set; }
         public DiplomacySystem Diplomacy { get; private set; }
@@ -189,6 +223,8 @@ namespace Core
 
             // 5. Unit system (Engine infrastructure for Game layer units)
             Units = new UnitSystem(initialCapacity: 10000, eventBus: EventBus);
+            unitLayers.Clear();
+            unitLayers.Add(Units);
 
             // 6. Adjacency system (Populated during map initialization)
             Adjacencies = new AdjacencySystem();
@@ -299,7 +335,8 @@ namespace Core
                 Countries?.Dispose();
                 Modifiers?.Dispose();
                 Resources?.Shutdown();
-                Units?.Dispose();
+                foreach (var layer in unitLayers) layer?.Dispose(); // Units is layer 0
+                unitLayers.Clear();
                 Pathfinding?.Dispose();  // Dispose NativeList<ushort> neighborBuffer
                 Diplomacy?.Shutdown();   // Dispose DiplomacySystem NativeCollections
                 EventBus?.Dispose();

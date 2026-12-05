@@ -6,6 +6,8 @@ namespace Core.Units
     /// </summary>
     public struct UnitCreatedEvent : IGameEvent
     {
+        /// <summary>The unit layer (UnitSystem.Layer) the unit belongs to: 0 is GameState.Units</summary>
+        public byte Layer;
         public ushort UnitID;
         public ushort ProvinceID;
         public ushort CountryID;
@@ -19,6 +21,8 @@ namespace Core.Units
     /// </summary>
     public struct UnitDestroyedEvent : IGameEvent
     {
+        /// <summary>The unit layer (UnitSystem.Layer) the unit belongs to: 0 is GameState.Units</summary>
+        public byte Layer;
         public ushort UnitID;
         public ushort ProvinceID;
         public ushort CountryID;
@@ -32,6 +36,8 @@ namespace Core.Units
     /// </summary>
     public struct UnitOwnerChangedEvent : IGameEvent
     {
+        /// <summary>The unit layer (UnitSystem.Layer) the unit belongs to: 0 is GameState.Units</summary>
+        public byte Layer;
         public ushort UnitID;
         public ushort OldCountryID;
         public ushort NewCountryID;
@@ -43,6 +49,8 @@ namespace Core.Units
     /// </summary>
     public struct UnitMovedEvent : IGameEvent
     {
+        /// <summary>The unit layer (UnitSystem.Layer) the unit belongs to: 0 is GameState.Units</summary>
+        public byte Layer;
         public ushort UnitID;
         public ushort OldProvinceID;
         public ushort NewProvinceID;
@@ -55,6 +63,8 @@ namespace Core.Units
     /// </summary>
     public struct UnitCountChangedEvent : IGameEvent
     {
+        /// <summary>The unit layer (UnitSystem.Layer) the unit belongs to: 0 is GameState.Units</summary>
+        public byte Layer;
         public ushort UnitID;
         public ushort OldCount;
         public ushort NewCount;

@@ -450,6 +450,13 @@ namespace Core.SaveLoad
                 systemSerializer.SaveSystem(saveData, "UnitSystem", gameState.Units, writer => gameState.Units.SaveState(writer));
             }
 
+            // The game's other unit layers (GameState.CreateUnitLayer), each in a section of its own
+            for (int i = 1; i < gameState.UnitLayers.Count; i++)
+            {
+                var layer = gameState.UnitLayers[i];
+                systemSerializer.SaveSystem(saveData, "UnitSystem:" + layer.Name, layer, writer => layer.SaveState(writer));
+            }
+
             if (gameState.Characters != null)
             {
                 systemSerializer.SaveSystem(saveData, "CharacterSystem", gameState.Characters, writer => gameState.Characters.SaveState(writer));
@@ -550,6 +557,12 @@ namespace Core.SaveLoad
             if (gameState.Units != null)
             {
                 systemSerializer.LoadSystem(saveData, "UnitSystem", gameState.Units, reader => gameState.Units.LoadState(reader));
+            }
+
+            for (int i = 1; i < gameState.UnitLayers.Count; i++)
+            {
+                var layer = gameState.UnitLayers[i];
+                systemSerializer.LoadSystem(saveData, "UnitSystem:" + layer.Name, layer, reader => layer.LoadState(reader));
             }
 
             if (gameState.Characters != null)

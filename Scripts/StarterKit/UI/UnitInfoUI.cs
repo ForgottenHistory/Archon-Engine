@@ -194,6 +194,7 @@ namespace StarterKit
 
         private void HandleUnitCreated(UnitCreatedEvent evt)
         {
+            if (evt.Layer != 0) return; // GameState.Units only, not the game's other unit layers
             if (selectedProvinceID != 0 && evt.ProvinceID == selectedProvinceID)
             {
                 RefreshUnitsList();
@@ -202,6 +203,7 @@ namespace StarterKit
 
         private void HandleUnitDestroyed(UnitDestroyedEvent evt)
         {
+            if (evt.Layer != 0) return; // GameState.Units only, not the game's other unit layers
             if (selectedProvinceID != 0 && evt.ProvinceID == selectedProvinceID)
             {
                 RefreshUnitsList();
@@ -210,6 +212,7 @@ namespace StarterKit
 
         private void HandleUnitMoved(UnitMovedEvent evt)
         {
+            if (evt.Layer != 0) return; // GameState.Units only, not the game's other unit layers
             if (selectedProvinceID != 0 &&
                 (evt.OldProvinceID == selectedProvinceID || evt.NewProvinceID == selectedProvinceID))
             {

@@ -64,8 +64,21 @@ namespace Core.Units
 
         // === Initialization ===
 
-        public UnitSystem(int initialCapacity = 10000, EventBus eventBus = null)
+        /// <summary>
+        /// Which unit layer this is. A game may keep kinds of units apart in layers of their own (fleets beside
+        /// armies: GameState.CreateUnitLayer), each a UnitSystem with its own IDs, province and country mappings,
+        /// movement queue and save section. Layer 0 is GameState.Units. Every unit and movement event carries
+        /// its layer, so a system that follows one kind of unit skips the others' events (their IDs overlap).
+        /// </summary>
+        public byte Layer { get; }
+
+        /// <summary>The layer's name ("units" for layer 0): its save section is "UnitSystem:" + Name.</summary>
+        public string Name { get; }
+
+        public UnitSystem(int initialCapacity = 10000, EventBus eventBus = null, byte layer = 0, string name = "units")
         {
+            this.Layer = layer;
+            this.Name = name;
             this.capacity = initialCapacity;
             this.unitCount = 0;
             this.eventBus = eventBus;
@@ -131,6 +144,7 @@ namespace Core.Units
             {
                 eventBus.Emit(new UnitCreatedEvent
                 {
+                    Layer = this.Layer,
                     UnitID = unitID,
                     ProvinceID = provinceID,
                     CountryID = countryID,
@@ -200,6 +214,7 @@ namespace Core.Units
             {
                 eventBus.Emit(new UnitDestroyedEvent
                 {
+                    Layer = this.Layer,
                     UnitID = unitID,
                     ProvinceID = unit.provinceID,
                     CountryID = unit.countryID,
@@ -297,6 +312,7 @@ namespace Core.Units
             {
                 eventBus.Emit(new UnitCountChangedEvent
                 {
+                    Layer = this.Layer,
                     UnitID = unitID,
                     OldCount = oldCount,
                     NewCount = count
@@ -361,6 +377,7 @@ namespace Core.Units
             {
                 eventBus.Emit(new UnitMovedEvent
                 {
+                    Layer = this.Layer,
                     UnitID = unitID,
                     OldProvinceID = oldProvinceID,
                     NewProvinceID = newProvinceID
@@ -390,6 +407,7 @@ namespace Core.Units
             {
                 eventBus.Emit(new UnitOwnerChangedEvent
                 {
+                    Layer = this.Layer,
                     UnitID = unitID,
                     OldCountryID = oldCountryID,
                     NewCountryID = newCountryID

@@ -109,6 +109,7 @@ This document lists all implemented features in the Archon Engine organized by c
 - **Movement hooks** - `ArrivalBlocker` lets a game stop a unit entering a province; `TicksPerDay` (1 = daily, 24 = hourly) sets how finely units step; `LegTicks` (unit, from, to) gives each leg its own duration (unit speed, terrain), asked for every leg of a path
 - **Unit Events** - UnitCreated, UnitMoved, UnitDisbanded, UnitOwnerChanged, CombatResolved
 - **Unit Transfer** - `UnitSystem.TransferUnit` gives a unit to another country, keeping its id and state (a split country's army)
+- **Unit layers** - `GameState.CreateUnitLayer(name)` adds a `UnitSystem` of its own (IDs, mappings, movement queue, save section `UnitSystem:<name>`) for a kind of unit kept apart from `GameState.Units` (layer 0), e.g. fleets beside armies; every unit and movement event carries its `Layer`, and handlers that follow one kind of unit check it
 - **Sparse Collections** - Province-to-units mapping with NativeParallelMultiHashMap
 - **Hot/Cold Separation** - Frequently-accessed data separate from detailed information
 

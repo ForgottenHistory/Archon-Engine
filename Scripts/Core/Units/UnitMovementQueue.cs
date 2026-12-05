@@ -184,6 +184,7 @@ namespace Core.Units
             {
                 eventBus.Emit(new UnitMovementStartedEvent
                 {
+                    Layer = unitSystem.Layer,
                     UnitID = unitID,
                     OriginProvinceID = unit.provinceID,
                     DestinationProvinceID = destinationProvinceID,
@@ -218,6 +219,7 @@ namespace Core.Units
             {
                 eventBus.Emit(new UnitMovementCancelledEvent
                 {
+                    Layer = unitSystem.Layer,
                     UnitID = unitID,
                     OriginProvinceID = movementState.originProvinceID,
                     DestinationProvinceID = movementState.destinationProvinceID
@@ -305,6 +307,7 @@ namespace Core.Units
             {
                 eventBus.Emit(new UnitMovementCompletedEvent
                 {
+                    Layer = unitSystem.Layer,
                     UnitID = unitID,
                     OriginProvinceID = movementState.originProvinceID,
                     DestinationProvinceID = movementState.destinationProvinceID
@@ -496,6 +499,8 @@ namespace Core.Units
     public struct UnitMovementStartedEvent : IGameEvent
     {
         public float TimeStamp { get; set; }
+        /// <summary>The unit layer (UnitSystem.Layer) the unit belongs to: 0 is GameState.Units</summary>
+        public byte Layer;
         public ushort UnitID;
         public ushort OriginProvinceID;
         public ushort DestinationProvinceID;
@@ -505,6 +510,8 @@ namespace Core.Units
     public struct UnitMovementCompletedEvent : IGameEvent
     {
         public float TimeStamp { get; set; }
+        /// <summary>The unit layer (UnitSystem.Layer) the unit belongs to: 0 is GameState.Units</summary>
+        public byte Layer;
         public ushort UnitID;
         public ushort OriginProvinceID;
         public ushort DestinationProvinceID;
@@ -513,6 +520,8 @@ namespace Core.Units
     public struct UnitMovementCancelledEvent : IGameEvent
     {
         public float TimeStamp { get; set; }
+        /// <summary>The unit layer (UnitSystem.Layer) the unit belongs to: 0 is GameState.Units</summary>
+        public byte Layer;
         public ushort UnitID;
         public ushort OriginProvinceID;
         public ushort DestinationProvinceID;

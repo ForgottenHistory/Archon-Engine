@@ -186,6 +186,13 @@ The ENGINE provides these events (subscribe via `gameState.EventBus`):
 - `UnitMovedEvent` - Unit moved to new province
 - `UnitDestroyedEvent` - Unit destroyed (disbanded, combat, attrition)
 - `UnitCountChangedEvent` - Unit count changed (combat, reinforcement)
+- `UnitOwnerChangedEvent` - Unit given to another country
+- `UnitMovementStartedEvent` / `UnitMovementCompletedEvent` / `UnitMovementCancelledEvent` - A move begun, ended,
+  called off
+
+Every unit and movement event carries `Layer`: the unit layer the unit belongs to (0 is `GameState.Units`; see
+[Units](Units.md#unit-layers)). Unit IDs overlap between layers, so a handler that follows one kind of unit checks
+`Layer` first.
 
 ### Diplomacy Events (Core.Diplomacy)
 - `DiplomacyWarDeclaredEvent` - War declared

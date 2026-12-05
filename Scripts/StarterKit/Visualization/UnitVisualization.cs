@@ -216,6 +216,7 @@ namespace StarterKit
 
         private void OnUnitCreated(UnitCreatedEvent evt)
         {
+            if (evt.Layer != 0) return; // GameState.Units only, not the game's other unit layers
             trackedUnits[evt.UnitID] = new UnitTrackData
             {
                 provinceID = evt.ProvinceID,
@@ -229,6 +230,7 @@ namespace StarterKit
 
         private void OnUnitDestroyed(UnitDestroyedEvent evt)
         {
+            if (evt.Layer != 0) return; // GameState.Units only, not the game's other unit layers
             trackedUnits.Remove(evt.UnitID);
             isDirty = true;
 
@@ -238,6 +240,7 @@ namespace StarterKit
 
         private void OnUnitMoved(UnitMovedEvent evt)
         {
+            if (evt.Layer != 0) return; // GameState.Units only, not the game's other unit layers
             if (trackedUnits.TryGetValue(evt.UnitID, out var data))
             {
                 data.provinceID = evt.NewProvinceID;

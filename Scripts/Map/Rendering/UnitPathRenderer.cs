@@ -79,18 +79,21 @@ namespace Map.Rendering
 
         private void OnUnitMovementStarted(UnitMovementStartedEvent evt)
         {
+            if (evt.Layer != 0) return; // GameState.Units only, not the game's other unit layers
             if (!enablePathLines || !isInitialized) return;
             CreatePathLine(evt.UnitID);
         }
 
         private void OnUnitMovementCompleted(UnitMovementCompletedEvent evt)
         {
+            if (evt.Layer != 0) return; // GameState.Units only, not the game's other unit layers
             if (!enablePathLines || !isInitialized) return;
             UpdatePathLine(evt.UnitID);
         }
 
         private void OnUnitMovementCancelled(UnitMovementCancelledEvent evt)
         {
+            if (evt.Layer != 0) return; // GameState.Units only, not the game's other unit layers
             if (!enablePathLines || !isInitialized) return;
             DestroyPathLine(evt.UnitID);
         }

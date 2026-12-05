@@ -148,7 +148,9 @@ public class EconomySystem : GameSystem
 
 ### Direct SaveState/LoadState Pattern
 
-Core systems use direct methods:
+Core systems use direct methods. `SaveManager` calls them for the engine's systems; the unit system is saved as
+`"UnitSystem"`, and each unit layer a game adds (`GameState.CreateUnitLayer`) as `"UnitSystem:" + name`. A layer
+must exist before the load; a save without its section leaves it as it was.
 
 ```csharp
 public class ProvinceSystem
