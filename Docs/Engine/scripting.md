@@ -142,8 +142,17 @@ Measured on .NET 8 with the same interpreter (Unity's Mono will be slower): a Lu
 about 1 microsecond with no allocation; a method that calls a Lua function back for each of 50 objects about
 2.5 microseconds; loading 12 MB of Lua source (11 000 registered tables with functions) about 0.7 seconds.
 
+In Unity (Mono) a call measured about 1 microsecond, plus about 0.8 for each C# method the script calls: some
+50 times a check written in C#.
+
 Calls are cheap enough for decision points (an AI choosing, a tooltip opening, an effect firing). They are not
 meant for per-province work every tick: keep that in C#.
+
+A trigger asked of many scopes again and again (each country's AI weighing every decision weekly) adds up to the
+largest cost even so, most of it for checks that answer no on a cheap fact. A GAME can keep such a trigger also
+as data (the same logic as a table of and / or / not nodes and named checks) and answer it in C# with three
+values: yes, no, or can't tell where it meets a check C# doesn't have. Only "can't tell" calls the function. The
+data must be generated from the same source as the function, and checked against it.
 
 ## Tests
 
