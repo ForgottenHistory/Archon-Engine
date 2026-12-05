@@ -243,9 +243,15 @@ namespace Map.CameraControllers
             }
         }
 
+        /// <summary>
+        /// Set by UI that covers the screen (a full-screen view): while true the pointer at a screen edge does not
+        /// move the map.
+        /// </summary>
+        public static bool EdgeScrollCaptured;
+
         void HandleEdgeScroll()
         {
-            if (!enableEdgeScroll || isDragging) return;
+            if (!enableEdgeScroll || isDragging || EdgeScrollCaptured) return;
 
             Vector3 mousePos = Input.mousePosition;
             Vector3 moveDirection = Vector3.zero;
