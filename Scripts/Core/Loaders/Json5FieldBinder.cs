@@ -25,8 +25,10 @@ namespace Core.Loaders
     public static class Json5FieldBinder
     {
         /// <summary>Binds <paramref name="data"/> into <paramref name="target"/>'s public instance fields.
-        /// <paramref name="problems"/> (may be null) collects what didn't match, each with its dotted path.</summary>
-        public static void Bind(JObject data, object target, List<string> problems, string path = "")
+        /// <paramref name="problems"/> (may be null) collects what didn't match, each with its dotted path.
+        /// <paramref name="partial"/>: the data is an override naming only some fields, so a field it leaves out is
+        /// no problem.</summary>
+        public static void Bind(JObject data, object target, List<string> problems, string path = "", bool partial = false)
         {
             if (data == null || target == null) return;
             var fields = new Dictionary<string, FieldInfo>(StringComparer.Ordinal);
@@ -39,8 +41,9 @@ namespace Core.Loaders
                 string at = path.Length == 0 ? p.Name : path + "." + p.Name;
                 if (!fields.TryGetValue(p.Name, out var field)) { problems?.Add($"{at}: no such field"); continue; }
                 seen.Add(p.Name);
-                if (!TryRead(p.Value, field, target, problems, at)) problems?.Add($"{at}: expected {field.FieldType.Name}, got '{p.Value}'");
+                if (!TryRead(p.Value, field, target, problems, at, partial)) problems?.Add($"{at}: expected {field.FieldType.Name}, got '{p.Value}'");
             }
+            if (partial) return;
             foreach (var name in fields.Keys)
                 if (!seen.Contains(name)) problems?.Add($"{(path.Length == 0 ? name : path + "." + name)}: not in the file (default kept)");
         }
@@ -88,7 +91,7 @@ namespace Core.Loaders
             return v?.ToString() ?? "null";
         }
 
-        static bool TryRead(JToken token, FieldInfo field, object target, List<string> problems, string at)
+        static bool TryRead(JToken token, FieldInfo field, object target, List<string> problems, string at, bool partial)
         {
             Type t = field.FieldType;
             if (IsNested(t))
@@ -96,7 +99,7 @@ namespace Core.Loaders
                 if (!(token is JObject obj)) return false;
                 object inner = field.GetValue(target);
                 if (inner == null) { inner = Activator.CreateInstance(t); field.SetValue(target, inner); }
-                Bind(obj, inner, problems, at);
+                Bind(obj, inner, problems, at, partial);
                 return true;
             }
             if (t.IsArray)

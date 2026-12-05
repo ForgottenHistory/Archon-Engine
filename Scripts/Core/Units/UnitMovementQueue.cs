@@ -164,8 +164,7 @@ namespace Core.Units
             {
                 if (current.originProvinceID == unit.provinceID && current.destinationProvinceID == destinationProvinceID)
                     elapsedTicks = System.Math.Max(0, current.totalTicks - current.ticksRemaining);
-                else
-                    ArchonLogger.LogWarning($"[UnitMovementQueue] Unit {unitID} is already moving - cancelling previous movement", "core_simulation");
+                else if (LogMoves) ArchonLogger.Log($"[UnitMovementQueue] Unit {unitID} re-ordered: previous movement replaced", "core_simulation"); // routine (new orders, redirected retreats)
                 CancelMovement(unitID);
             }
 

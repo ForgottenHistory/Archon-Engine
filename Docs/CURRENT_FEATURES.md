@@ -159,6 +159,7 @@ This document lists all implemented features in the Archon Engine organized by c
 - **Slow-Goal Threshold** - Goals over a configurable time (default 50 ms) are logged and counted; they always run to completion, so wall time never changes a decision
 - **Multiplayer Tiers** - Tiers by distance from the nearest human country (every player, not only the host); `SetHumanCountries` when players change
 - **Query Methods** - GetActiveGoal, GetCountriesByTier, GetCountryCountByTier, GetActiveAICount
+- **AIProfiles<T>** - An AI's tuning values per country in layers: the built-in values (T's field initialisers), a base tuning file, named global layers (presets, player settings), a country's own overrides. Overrides are JSON objects naming only what they change, bound exactly (`Json5FieldBinder`), checked before they apply, and saved (`Write`/`Read`; the base is data). One settled object per country, rebuilt only on change; `For(country)` reads it, and `Act(country)` opens an acting-country scope so code below reads `Acting` without passing the country (a plain static, so worker threads inside one turn see it)
 
 ---
 
