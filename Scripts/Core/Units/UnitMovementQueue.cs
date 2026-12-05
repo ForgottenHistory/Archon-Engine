@@ -78,6 +78,21 @@ namespace Core.Units
         /// </summary>
         public System.Func<ushort, ushort, bool> ArrivalBlocker { get; set; }
 
+        /// <summary>
+        /// A unit started a movement (an order, or the next leg of its path): unit, origin, destination. Called at
+        /// once, inside StartMovement. Game rules that react to movement use this and Arrived: the
+        /// UnitMovementStartedEvent / UnitMovementCompletedEvent are queued and delivered once per frame, after
+        /// however many hours that frame ran, so they are for presentation only.
+        /// </summary>
+        public event System.Action<ushort, ushort, ushort> Started;
+
+        /// <summary>
+        /// A unit arrived (it now stands in its destination): unit, origin, destination. Called at once, inside the
+        /// movement step, before the unit sets off on the next leg of its path. A handler may disband the unit or
+        /// give it a new order; the old path then doesn't continue.
+        /// </summary>
+        public event System.Action<ushort, ushort, ushort> Arrived;
+
         /// <summary>True when the unit has reached its destination but is held at the origin by ArrivalBlocker.</summary>
         public bool IsBlocked(ushort unitID) => blockedUnits.Contains(unitID);
 
@@ -178,6 +193,8 @@ namespace Core.Units
             movingUnits[unitID] = movementState;
 
             if (LogMoves) ArchonLogger.Log($"[UnitMovementQueue] Unit {unitID} started moving {unit.provinceID} → {destinationProvinceID} ({movementTicks} ticks)", "core_simulation");
+
+            Started?.Invoke(unitID, unit.provinceID, destinationProvinceID);
 
             // Emit event (for UI updates)
             if (eventBus != null)
@@ -312,6 +329,13 @@ namespace Core.Units
                     OriginProvinceID = movementState.originProvinceID,
                     DestinationProvinceID = movementState.destinationProvinceID
                 });
+            }
+
+            if (Arrived != null)
+            {
+                Arrived(unitID, movementState.originProvinceID, movementState.destinationProvinceID);
+                // a handler disbanded it, or gave it a new order (its own path): the old path ends here
+                if (!unitSystem.HasUnit(unitID) || movingUnits.ContainsKey(unitID)) return;
             }
 
             // Check if unit has more waypoints to visit (multi-hop pathfinding)

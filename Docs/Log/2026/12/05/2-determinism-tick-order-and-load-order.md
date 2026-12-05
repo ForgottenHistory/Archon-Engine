@@ -41,14 +41,19 @@ This is called at the end of every hour, after that hour's `OnHourlyTick` and, w
 
 ---
 
-## Still Open
+### `UnitMovementQueue.Started` / `Arrived`
+Game rules that react to movement used to listen to `UnitMovementStartedEvent` and `UnitMovementCompletedEvent`. Those events are queued, so an arrival that started a fight or took a province was handled frames late. That meant after later hours had already run, in whatever batch the frame made. The queue now has two synchronous callbacks (unit, origin, destination):
+- `Started` is called inside `StartMovement`.
+- `Arrived` is called inside the movement step, before the next leg of a path starts.
 
-Game handlers of unit events (`UnitMovementCompletedEvent` and the like) still run from the per-frame queue. A game that changes state there (an arrival starting a fight, taking a province) still depends on frame chunking, so it should react synchronously instead: a callback from the movement queue, or by checking at its own hourly step.
+A handler of either may disband the unit or give it a new order; the old path then stops. The events are still emitted, for presentation.
+
+Checked: a land war advanced in one chunk and in two gave the same province control and the same combat and occupation notes.
 
 ---
 
 ## Quick Reference for Future Claude
 
-- Never drive simulation state from `EventBus` tick events: they are delivered once per frame, batched. Use `TimeManager.OnHourlyTick` / `OnDailyTick` (game logic) or `AfterHour` (engine state that follows the hour). Tick events are for presentation (redraws, UI refresh).
+- Never drive simulation state from `EventBus` events (ticks, unit movement): they are delivered once per frame, batched. Use `TimeManager.OnHourlyTick` / `OnDailyTick` (game logic), `AfterHour` (engine state that follows the hour), `UnitMovementQueue.Started` / `Arrived` (reacting to movement). The events are for presentation (redraws, UI refresh).
 - Parallel loaders must keep a fixed order (index slots, or sort afterwards) wherever the order decides ids or iteration order.
 - Saves from before this change store the old, session-dependent country ids.
