@@ -532,6 +532,7 @@ This document lists all implemented features in the Archon Engine organized by c
 - **Progress Reporting** - Load progress callbacks
 - **Error Handling** - Result<T> based error propagation
 - **Dependency Resolution** - Automatic loader ordering
+- **Json5FieldBinder** - Fills an object's public fields (nested classes, arrays, FixedPoint64) from a JSON5 object by field name, for tuning files: defaults stay as field initialisers, the file overrides them. FixedPoint64 values are read exactly from their decimal text (0.6 is FromFraction(6, 10)), so a file value equals the code's. Mismatches (unknown key, missing field, wrong type) are reported, never thrown; `Differences` lists what differs between two instances
 
 ---
 
