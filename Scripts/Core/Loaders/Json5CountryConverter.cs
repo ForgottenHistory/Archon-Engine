@@ -32,6 +32,8 @@ namespace Core.Loaders
 
             // Get all JSON5 files
             string[] files = Directory.GetFiles(countriesDirectory, "*.json5");
+            // Country ids follow this order: sort it, so they are the same every session (GetFiles' order isn't fixed)
+            Array.Sort(files, StringComparer.Ordinal);
 
             if (files.Length == 0)
             {
@@ -52,17 +54,22 @@ namespace Core.Loaders
                 }
             }
 
-            var rawDataBag = new ConcurrentBag<RawCountryData>();
+            // Parsed in parallel, each into its file's slot: the result keeps the files' order (a ConcurrentBag's order
+            // changes from run to run, and with it every country's id)
+            var slots = new RawCountryData[files.Length];
+            var loaded = new bool[files.Length];
             int failedCount = 0;
 
-            Parallel.ForEach(files, filePath =>
+            Parallel.For(0, files.Length, i =>
             {
+                string filePath = files[i];
                 try
                 {
                     var countryData = LoadSingleCountryFile(filePath, reverseTagMap);
                     if (!string.IsNullOrEmpty(countryData.tag.ToString()) && countryData.tag.ToString() != "---")
                     {
-                        rawDataBag.Add(countryData);
+                        slots[i] = countryData;
+                        loaded[i] = true;
                     }
                     else
                     {
@@ -76,7 +83,9 @@ namespace Core.Loaders
                 }
             });
 
-            var rawDataList = new List<RawCountryData>(rawDataBag);
+            var rawDataList = new List<RawCountryData>(files.Length);
+            for (int i = 0; i < files.Length; i++)
+                if (loaded[i]) rawDataList.Add(slots[i]);
 
             if (rawDataList.Count == 0)
             {

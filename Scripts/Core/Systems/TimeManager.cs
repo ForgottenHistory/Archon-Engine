@@ -73,6 +73,14 @@ namespace Core.Systems
         public event Action<int> OnSpeedChanged;
         public event Action<bool> OnPauseStateChanged;
 
+        /// <summary>
+        /// Engine state that steps with game time (unit movement), called at the end of every hour, after that
+        /// hour's OnHourlyTick and, when the hour ends a day, the day's (and week's, month's) ticks. Synchronous, so
+        /// it runs once per hour in order however many hours a frame advances; the queued tick events are only
+        /// delivered once per frame and must not drive simulation state. The argument is the tick.
+        /// </summary>
+        public event Action<ulong> AfterHour;
+
         // Properties
         public int CurrentYear => year;
         public int CurrentMonth => month;
@@ -191,6 +199,8 @@ namespace Core.Systems
                 hour = 0;
                 AdvanceDay();
             }
+
+            AfterHour?.Invoke(currentTick);
         }
 
         /// <summary>

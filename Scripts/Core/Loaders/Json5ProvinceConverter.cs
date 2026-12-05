@@ -76,7 +76,9 @@ namespace Core.Loaders
                 }
             });
 
+            // A ConcurrentBag's order changes from run to run: put the provinces in id order, the same every session
             var rawDataList = new List<RawProvinceData>(rawDataBag);
+            rawDataList.Sort((x, y) => x.provinceID.CompareTo(y.provinceID));
 
             if (rawDataList.Count == 0)
             {

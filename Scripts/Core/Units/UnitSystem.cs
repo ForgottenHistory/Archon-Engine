@@ -103,13 +103,6 @@ namespace Core.Units
             availableIDs = new SortedSet<ushort>();
             nextID = 1;  // Start at 1 (0 reserved for "no unit")
 
-            // Subscribe to ticks for movement processing
-            if (eventBus != null)
-            {
-                eventBus.Subscribe<DailyTickEvent>(OnDailyTick);
-                eventBus.Subscribe<HourlyTickEvent>(OnHourlyTick);
-            }
-
             ArchonLogger.Log($"[UnitSystem] Initialized with capacity {capacity}", "core_simulation");
         }
 
@@ -612,30 +605,24 @@ namespace Core.Units
             unitCount = 0;
         }
 
-        // === Daily Tick Processing ===
+        // === Movement Steps ===
 
-        // Movement steps once a day, or hourly when the game sets MovementQueue.TicksPerDay to 24
-        private void OnDailyTick(DailyTickEvent evt)
+        /// <summary>
+        /// The end of a game hour (GameState wires it to TimeManager.AfterHour): movement steps once a day (when
+        /// the hour started a new day), or hourly when the game sets MovementQueue.TicksPerDay to 24. Synchronous
+        /// with the game's own hourly logic, never through the per-frame event queue, so that movement keeps its
+        /// order with the simulation however many hours a frame runs.
+        /// </summary>
+        public void StepHour(bool newDay)
         {
-            if (movementQueue != null && movementQueue.TicksPerDay <= 1) movementQueue.ProcessTick();
-        }
-
-        private void OnHourlyTick(HourlyTickEvent evt)
-        {
-            if (movementQueue != null && movementQueue.TicksPerDay > 1) movementQueue.ProcessTick();
+            if (movementQueue == null) return;
+            if (movementQueue.TicksPerDay > 1 || newDay) movementQueue.ProcessTick();
         }
 
         // === Disposal ===
 
         public void Dispose()
         {
-            // Unsubscribe from events
-            if (eventBus != null)
-            {
-                eventBus.Unsubscribe<DailyTickEvent>(OnDailyTick);
-                eventBus.Unsubscribe<HourlyTickEvent>(OnHourlyTick);
-            }
-
             if (units.IsCreated)
             {
                 units.Dispose();

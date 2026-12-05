@@ -60,6 +60,13 @@ namespace Core
             return layer;
         }
 
+        // The end of every game hour: each unit layer's movement steps (hourly, or on a new day's first hour)
+        private void StepUnitLayers(ulong tick)
+        {
+            bool newDay = Time.CurrentHour == 0;
+            for (int i = 0; i < unitLayers.Count; i++) unitLayers[i].StepHour(newDay);
+        }
+
         /// <summary>The unit layer of that name, or null.</summary>
         public UnitSystem GetUnitLayer(string name)
         {
@@ -249,6 +256,8 @@ namespace Core
             Provinces.Initialize(EventBus);
             Countries.Initialize(EventBus);
             Time.Initialize(EventBus, Provinces); // Pass ProvinceSystem for buffer swapping
+            Time.AfterHour -= StepUnitLayers;
+            Time.AfterHour += StepUnitLayers; // movement steps in order with the hour, not per frame
             Provinces.SetTickSource(() => Time.CurrentTick); // control changes remember their tick
             Diplomacy.Initialize(); // Initialize DiplomacySystem NativeCollections
 

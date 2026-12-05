@@ -13,6 +13,9 @@ EventBus enables decoupled communication between systems. Changes in one system 
 **Key Principles:**
 - Zero allocations during gameplay (struct events, no boxing)
 - Frame-coherent processing (events queued, processed once per frame)
+- Not for simulation: a frame can advance many hours and its tick events arrive together afterwards, so state
+  that must step with game time hangs off `TimeManager.OnHourlyTick` / `OnDailyTick` or `AfterHour` (unit
+  movement does), never off `HourlyTickEvent` (see Log/2026/12/05/2-determinism-tick-order-and-load-order.md)
 - Unidirectional data flow (events notify, don't request)
 
 ---
