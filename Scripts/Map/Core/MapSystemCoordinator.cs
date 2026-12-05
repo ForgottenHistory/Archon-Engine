@@ -417,6 +417,10 @@ namespace Map.Core
                 mapModeManager.SetMapMode(mapModeManager.CurrentMode, forceUpdate: true);
             }
 
+            // Re-place country and region labels (they follow ownership events, and a load sends none)
+            foreach (var labels in GetComponentsInChildren<Map.Rendering.Labels.MapLabelRenderer>(true))
+                labels.RefreshAll();
+            
             // Force texture update bridge to process pending updates
             if (textureUpdateBridge != null)
             {

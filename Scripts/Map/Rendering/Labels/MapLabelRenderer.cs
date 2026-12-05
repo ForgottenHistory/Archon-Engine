@@ -172,6 +172,16 @@ namespace Map.Rendering.Labels
             MarkChanged();
         }
 
+        /// <summary>Reads every province's holder again and places every label: the whole map changed at once
+        /// (a loaded save), with no ownership events to follow.</summary>
+        public void RefreshAll()
+        {
+            if (owners == null) return;
+            for (int i = 1; i < owners.Length; i++) owners[i] = Holder((ushort)i);
+            dirtyCountries.Clear();
+            placeAll = true;
+        }
+
         private void MarkChanged()
         {
             lastChangeTime = Time.unscaledTime;
