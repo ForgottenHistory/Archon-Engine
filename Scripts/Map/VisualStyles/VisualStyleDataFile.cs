@@ -27,6 +27,7 @@ namespace Archon.Engine.Map
     ///       _CountryBorderStrength: 0.9,               // float / int
     ///       _OverlayTexture: { texture: "gfx/map/parchment.png", filter: "bilinear", wrap: "repeat" },
     ///       _CoastGlow: { value: 0.5, type: "float", scope: "global" }  // unregistered GAME parameter
+    ///       _Layers: { textureArray: ["gfx/a.png", "gfx/b.png"], compress: true }  // Texture2DArray (VisualStyleTextureArrays)
     ///     }
     ///   }
     ///
@@ -418,7 +419,7 @@ namespace Archon.Engine.Map
             ShaderParameterType? type = registered?.Type;
 
             // Long form: { value: ..., type: "...", scope: "..." } or { texture: "...", ... }
-            if (token is JObject obj && obj["texture"] == null)
+            if (token is JObject obj && obj["texture"] == null && obj["textureArray"] == null)
             {
                 if (obj["scope"] != null && registered == null)
                     scope = string.Equals((string)obj["scope"], "material", System.StringComparison.OrdinalIgnoreCase)
@@ -493,7 +494,9 @@ namespace Archon.Engine.Map
                     return true;
 
                 case ShaderParameterType.Texture:
-                    var texture = LoadTexture(token, out error);
+                    Texture texture = VisualStyleTextureArrays.IsArrayEntry(token)
+                        ? VisualStyleTextureArrays.Load((JObject)token, texturesThisApply, out error)
+                        : LoadTexture(token, out error);
                     if (texture == null) return false;
                     value = ShaderValue.Tex(texture);
                     return true;
@@ -538,7 +541,8 @@ namespace Archon.Engine.Map
 
         /// <summary>
         /// Texture entry: "path.png" or { texture: "path.png", filter: "point|bilinear|trilinear",
-        /// wrap: "repeat|clamp|mirror", linear: false, mipmaps: true }. Path is relative to the data directory.
+        /// wrap: "repeat|clamp|mirror", linear: false, mipmaps: true, compress: false }. Path is relative to the data
+        /// directory. compress block-compresses the texture (for colour images, never for exact data such as ids).
         /// </summary>
         private static Texture2D LoadTexture(JToken token, out string error)
         {
@@ -553,7 +557,8 @@ namespace Archon.Engine.Map
 
             bool linear = options != null && (bool?)options["linear"] == true;
             bool mipmaps = options == null || (bool?)options["mipmaps"] != false;
-            string key = $"{path}|{linear}|{mipmaps}|{options?["filter"]}|{options?["wrap"]}";
+            bool compress = options != null && (bool?)options["compress"] == true;
+            string key = $"{path}|{linear}|{mipmaps}|{compress}|{options?["filter"]}|{options?["wrap"]}";
 
             if (texturesThisApply.Contains(key) && loadedTextures.TryGetValue(key, out var shared) && shared != null)
                 return shared;
@@ -566,6 +571,8 @@ namespace Archon.Engine.Map
                 return null;
             }
 
+            if (compress)
+                texture.Compress(true); // DXT/BC on desktop: a quarter of RGBA32 (colour images; not exact data)
             texture.name = Path.GetFileName(path);
             texture.filterMode = ParseFilter(options?["filter"]?.ToString());
             texture.wrapMode = ParseWrap(options?["wrap"]?.ToString());

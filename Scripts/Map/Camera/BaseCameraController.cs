@@ -422,11 +422,40 @@ namespace Map.CameraControllers
         }
 
         // Public API
-        public void CenterCameraOn(Vector3 worldPosition)
+        /// <summary>Pan (smoothly) so the view is centred on a point on the map; the zoom stays.</summary>
+        public void CenterCameraOn(Vector3 worldPosition) => LookAt(worldPosition);
+
+        /// <summary>
+        /// Centre the view on a point on the map. zoom: the zoom to end at (NaN keeps the current one; clamped to
+        /// minZoom..maxZoom). instant: jump there this frame instead of gliding.
+        /// </summary>
+        public void LookAt(Vector3 worldPosition, float zoom = float.NaN, bool instant = false)
         {
-            Vector3 newPos = new Vector3(worldPosition.x, worldPosition.y, mapCamera.transform.position.z);
-            targetPosition = newPos;
+            // targetPosition is the camera position (orthographic) or the ground focus (perspective): x/z only
+            targetPosition.x = worldPosition.x;
+            targetPosition.z = worldPosition.z;
+            if (!float.IsNaN(zoom)) targetZoom = Mathf.Clamp(zoom, minZoom, maxZoom);
+            if (!instant) return;
+            currentZoom = targetZoom;
+            zoomVelocity = 0f;
+            positionVelocity = Vector3.zero;
+            ApplyZoom(currentZoom);
+            mapCamera.transform.position = targetPosition;
+            ApplySmoothMovement();   // perspective: places the camera around the focus
         }
+
+        /// <summary>Map coordinates (0..1, v = 0 at the map's top row, like map pixels / map size) to world.</summary>
+        public Vector3 MapUVToWorld(Vector2 uvFromTop)
+        {
+            var mesh = mapPlane.GetComponent<MeshFilter>()?.sharedMesh;
+            Bounds b = mesh != null ? mesh.bounds : new Bounds(Vector3.zero, new Vector3(10f, 0f, 10f));
+            var local = new Vector3(b.min.x + uvFromTop.x * b.size.x, 0f, b.min.z + (1f - uvFromTop.y) * b.size.z);
+            return mapPlane.transform.TransformPoint(local);
+        }
+
+        /// <summary>The point the view is centred on, and the target zoom.</summary>
+        public Vector3 FocusPoint => GetCameraFocusPoint();
+        public float TargetZoom => targetZoom;
 
         public Bounds GetCameraBounds()
         {

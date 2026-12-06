@@ -57,6 +57,7 @@ when the file is written. A request still unanswered after `DebugBridge.Timeout`
 | `advance N [hours]` | runs N days (or hours) at `DebugBridge.AdvanceSpeed`, then pauses; answers with the new date |
 | `log [N] [all\|warnings\|errors]` | the last N log lines (default: 30 warnings and errors), exceptions with the top of their stack |
 | `screenshot [path]` | the game view to a PNG (default `Temp/bridge_screenshot.png`), answers with the path |
+| `lookat [X Y \| province ID] [zoom] [now]` | centres the map camera on a map pixel (row 0 = top) or a province, optionally at a zoom (the camera controller's value: small = close); `now` jumps instead of gliding. Alone: where the camera looks and its zoom |
 
 `advance` runs the clock as a player would, at a high speed, instead of stepping ticks directly, so every
 per-frame system (UI, AI spread over frames) behaves as it does in play.
