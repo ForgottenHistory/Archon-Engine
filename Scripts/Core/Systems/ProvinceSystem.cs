@@ -72,6 +72,19 @@ namespace Core.Systems
 
         // Properties
         public int ProvinceCount => dataManager?.ProvinceCount ?? 0;
+
+        /// <summary>
+        /// A province changed owner: province, old owner, new owner. Called at once, inside the change. Game rules
+        /// that react to ownership use this: ProvinceOwnershipChangedEvent is queued and delivered once per frame,
+        /// after however many hours that frame ran, so it is for presentation only.
+        /// </summary>
+        public event System.Action<ushort, ushort, ushort> OwnerChanged;
+
+        /// <summary>
+        /// A province changed controller: province, old controller, new controller (0: back to the owner). Called at
+        /// once, inside the change; ProvinceControllerChangedEvent is the queued one, for presentation.
+        /// </summary>
+        public event System.Action<ushort, ushort, ushort> ControllerChanged;
         public int Capacity => snapshot?.Capacity ?? 0;
         public bool IsInitialized => isInitialized;
 
@@ -106,6 +119,8 @@ namespace Core.Systems
             // Initialize components with references to snapshot's write buffer
             // ProvinceDataManager writes to simulation buffer, UI reads from UI buffer
             dataManager = new ProvinceDataManager(snapshot, idToIndex, activeProvinceIds, eventBus);
+            dataManager.OwnerChanged = (p, a, b) => OwnerChanged?.Invoke(p, a, b);
+            dataManager.ControllerChanged = (p, a, b) => ControllerChanged?.Invoke(p, a, b);
             stateLoader = new ProvinceStateLoader(dataManager, eventBus, historyDatabase);
 
             isInitialized = true;

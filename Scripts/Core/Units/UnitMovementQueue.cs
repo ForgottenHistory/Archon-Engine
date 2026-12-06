@@ -283,7 +283,9 @@ namespace Core.Units
                 movingUnits[kvp.Key] = kvp.Value;
             }
 
-            // Process arrivals
+            // Process arrivals, in id order: the dictionary's order follows its insert history (and is another after
+            // a load), and the order units arrive in decides who enters a province first
+            arrivedUnitsBuffer.Sort();
             foreach (ushort unitID in arrivedUnitsBuffer)
             {
                 CompleteMovement(unitID);
@@ -377,8 +379,14 @@ namespace Core.Units
         // units an hour, and each console line costs a Debug.Log)
         static bool LogMoves => GameSettings.Instance?.ShouldLog(LogLevel.Debug) ?? false;
 
-        /// <summary>Get all moving unit IDs</summary>
-        public IEnumerable<ushort> GetMovingUnits() => movingUnits.Keys;
+        /// <summary>All moving unit IDs, in id order (a new list: the dictionary's own order follows its insert
+        /// history, which a load doesn't keep)</summary>
+        public List<ushort> GetMovingUnits()
+        {
+            var list = new List<ushort>(movingUnits.Keys);
+            list.Sort();
+            return list;
+        }
 
         /// <summary>
         /// Final province of a unit's current march (the last waypoint, else the current hop's destination);

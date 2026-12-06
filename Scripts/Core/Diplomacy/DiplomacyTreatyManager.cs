@@ -116,6 +116,8 @@ namespace Core.Diplomacy
             }
 
             kvps.Dispose();
+            // sorted: hash order follows insert history (differs after a load), and callers act in list order
+            result.Sort();
             return result;
         }
 
@@ -183,6 +185,7 @@ namespace Core.Diplomacy
             }
 
             kvps.Dispose();
+            result.Sort(); // hash order follows insert history (differs after a load)
             return result;
         }
 
@@ -216,6 +219,7 @@ namespace Core.Diplomacy
             }
 
             kvps.Dispose();
+            result.Sort(); // hash order follows insert history (differs after a load)
             return result;
         }
 

@@ -29,6 +29,19 @@ namespace Core.Units
     /// </summary>
     public class UnitSystem : IDisposable
     {
+        /// <summary>
+        /// A unit was destroyed: unit, province, country. Called at once, inside DisbandUnit, after the unit is gone
+        /// (HasUnit is false). Game rules use this: UnitDestroyedEvent is queued and delivered once per frame, so it
+        /// is for presentation only.
+        /// </summary>
+        public event System.Action<ushort, ushort, ushort> Destroyed;
+
+        /// <summary>
+        /// A unit changed country: unit, old country, new country. Called at once, inside TransferUnit;
+        /// UnitOwnerChangedEvent is the queued one, for presentation.
+        /// </summary>
+        public event System.Action<ushort, ushort, ushort> OwnerChanged;
+
         // === Hot Data (Fast Access) ===
 
         private NativeArray<UnitState> units;
@@ -202,7 +215,9 @@ namespace Core.Units
             // Recycle ID
             availableIDs.Add(unitID);
 
-            // Emit event
+            Destroyed?.Invoke(unitID, unit.provinceID, unit.countryID);
+
+            // Emit event (queued: presentation)
             if (eventBus != null)
             {
                 eventBus.Emit(new UnitDestroyedEvent
@@ -237,11 +252,12 @@ namespace Core.Units
             return units[unitID].unitCount > 0;  // unitCount=0 means destroyed/empty slot
         }
 
-        /// <summary>Get all unit IDs in a province (O(m) where m = units in province)</summary>
+        /// <summary>Get all unit IDs in a province, in id order (O(m log m) where m = units in province)</summary>
         public List<ushort> GetUnitsInProvince(ushort provinceID)
         {
             var result = new List<ushort>();
             provinceUnits.ProcessValues(provinceID, (unitID) => result.Add(unitID));
+            result.Sort(); // id order: the index's order follows its history of moves (and is rebuilt on a load)
             return result;
         }
 
@@ -251,11 +267,12 @@ namespace Core.Units
             return provinceUnits.GetCount(provinceID);
         }
 
-        /// <summary>Get all unit IDs owned by a country</summary>
+        /// <summary>Get all unit IDs owned by a country, in id order</summary>
         public List<ushort> GetCountryUnits(ushort countryID)
         {
             var result = new List<ushort>();
             countryUnits.ProcessValues(countryID, (unitID) => result.Add(unitID));
+            result.Sort(); // id order: the index's order follows its history of moves (and is rebuilt on a load)
             return result;
         }
 
@@ -395,6 +412,8 @@ namespace Core.Units
             countryUnits.Add(newCountryID, unitID);
             unit.countryID = newCountryID;
             units[unitID] = unit;
+
+            OwnerChanged?.Invoke(unitID, oldCountryID, newCountryID);
 
             if (eventBus != null)
             {

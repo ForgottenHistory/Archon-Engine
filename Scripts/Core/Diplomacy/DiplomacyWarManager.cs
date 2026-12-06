@@ -59,6 +59,8 @@ namespace Core.Diplomacy
                 }
             }
 
+            // sorted: hash order follows insert history (differs after a load), and callers act in list order
+            result.Sort();
             return result;
         }
 
@@ -78,6 +80,8 @@ namespace Core.Diplomacy
             }
 
             keys.Dispose();
+            // sorted: hash order follows insert history (differs after a load), and callers act in list order
+            result.Sort();
             return result;
         }
 

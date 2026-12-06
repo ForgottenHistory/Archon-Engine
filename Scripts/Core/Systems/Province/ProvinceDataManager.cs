@@ -43,6 +43,14 @@ namespace Core.Systems.Province
         /// <summary>The simulation clock, for stamping control changes (set by GameState once time exists).</summary>
         public System.Func<ulong> TickSource { get; set; }
 
+        /// <summary>A province changed owner: province, old owner, new owner. Called at once, inside the change
+        /// (ProvinceSystem.OwnerChanged).</summary>
+        public System.Action<ushort, ushort, ushort> OwnerChanged;
+
+        /// <summary>A province changed controller: province, old controller, new controller (0: the owner). Called
+        /// at once, inside the change (ProvinceSystem.ControllerChanged).</summary>
+        public System.Action<ushort, ushort, ushort> ControllerChanged;
+
         public int ProvinceCount => provinceCount;
         public int DirtyCount => dirtyIndices.IsCreated ? dirtyIndices.Count : 0;
 
@@ -243,7 +251,9 @@ namespace Core.Systems.Province
             // Mark as dirty for buffer swap
             MarkDirty(arrayIndex);
 
-            // Emit ownership change event
+            OwnerChanged?.Invoke(provinceId, oldOwner, newOwner);
+
+            // Emit ownership change event (queued: presentation)
             eventBus?.Emit(new ProvinceOwnershipChangedEvent
             {
                 ProvinceId = provinceId,
@@ -276,6 +286,8 @@ namespace Core.Systems.Province
             ushort after = newController != 0 ? newController : state.ownerID;
             if (before != after) StampControlChange(arrayIndex);
             MarkDirty(arrayIndex);
+
+            ControllerChanged?.Invoke(provinceId, oldController, newController);
 
             eventBus?.Emit(new ProvinceControllerChangedEvent
             {
@@ -388,6 +400,9 @@ namespace Core.Systems.Province
                 resultArray[idx++] = provinceId;
             }
 
+            // In id order: the reverse index's order follows its history of ownership changes, and is rebuilt
+            // in another order on a load, while callers act in the order they get
+            resultArray.Sort();
             return resultArray;
         }
 
@@ -403,6 +418,7 @@ namespace Core.Systems.Province
             {
                 resultBuffer.Add(provinceId);
             }
+            resultBuffer.Sort(); // id order (see above)
         }
 
         /// <summary>

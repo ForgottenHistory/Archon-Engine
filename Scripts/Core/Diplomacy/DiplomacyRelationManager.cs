@@ -144,6 +144,7 @@ namespace Core.Diplomacy
             }
 
             keys.Dispose();
+            result.Sort(); // hash order follows insert history (differs after a load)
             return result;
         }
 
@@ -177,6 +178,7 @@ namespace Core.Diplomacy
             }
 
             keys.Dispose();
+            result.Sort(); // hash order follows insert history (differs after a load)
             return result;
         }
 
