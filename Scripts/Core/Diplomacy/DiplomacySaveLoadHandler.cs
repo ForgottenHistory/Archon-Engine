@@ -51,6 +51,15 @@ namespace Core.Diplomacy
             {
                 // Get all relations
                 var kvps = relations.GetKeyValueArrays(Allocator.Temp);
+                // In key order: the hash map's own order depends on its insert history, so the same state would
+                // otherwise write different bytes before and after a load.
+                {
+                    var keys = kvps.Keys.ToArray();
+                    var values = kvps.Values.ToArray();
+                    System.Array.Sort(keys, values);
+                    kvps.Keys.CopyFrom(keys);
+                    kvps.Values.CopyFrom(values);
+                }
 
                 // Write relationship count
                 writer.Write(kvps.Keys.Length);

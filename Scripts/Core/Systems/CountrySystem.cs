@@ -168,6 +168,21 @@ namespace Core.Systems
         /// Save CountrySystem state to binary writer
         /// Serializes: capacity, hot data arrays, id mappings, tags, cold data cache
         /// </summary>
+        static List<KeyValuePair<ushort, ushort>> SortedNative(NativeHashMap<ushort, ushort> map)
+        {
+            var list = new List<KeyValuePair<ushort, ushort>>(map.Count);
+            foreach (var kvp in map) list.Add(new KeyValuePair<ushort, ushort>(kvp.Key, kvp.Value));
+            list.Sort((a, b) => a.Key.CompareTo(b.Key));
+            return list;
+        }
+
+        static List<KeyValuePair<ushort, T>> SortedManaged<T>(Dictionary<ushort, T> map)
+        {
+            var list = new List<KeyValuePair<ushort, T>>(map);
+            list.Sort((a, b) => a.Key.CompareTo(b.Key));
+            return list;
+        }
+
         public void SaveState(System.IO.BinaryWriter writer)
         {
             if (!isInitialized)
@@ -190,8 +205,10 @@ namespace Core.Systems
             Core.SaveLoad.SerializationHelper.WriteNativeArray(writer, countryFlags);
 
             // Write tagHashToId mapping
+            // Keyed data in key order: hash map order depends on insert history, and the same state must write the
+            // same bytes before and after a load.
             writer.Write(tagHashToId.Count);
-            foreach (var kvp in tagHashToId)
+            foreach (var kvp in SortedNative(tagHashToId))
             {
                 writer.Write(kvp.Key);   // tagHash (ushort)
                 writer.Write(kvp.Value); // countryId (ushort)
@@ -199,7 +216,7 @@ namespace Core.Systems
 
             // Write idToTagHash mapping
             writer.Write(idToTagHash.Count);
-            foreach (var kvp in idToTagHash)
+            foreach (var kvp in SortedNative(idToTagHash))
             {
                 writer.Write(kvp.Key);   // countryId (ushort)
                 writer.Write(kvp.Value); // tagHash (ushort)
@@ -214,7 +231,7 @@ namespace Core.Systems
 
             // Write countryTags dictionary
             writer.Write(countryTags.Count);
-            foreach (var kvp in countryTags)
+            foreach (var kvp in SortedManaged(countryTags))
             {
                 writer.Write(kvp.Key);   // countryId (ushort)
                 Core.SaveLoad.SerializationHelper.WriteString(writer, kvp.Value); // tag (string)
@@ -222,14 +239,16 @@ namespace Core.Systems
 
             // Write usedTags set
             writer.Write(usedTags.Count);
-            foreach (var tag in usedTags)
+            var sortedTags = new List<string>(usedTags);
+            sortedTags.Sort(System.StringComparer.Ordinal);
+            foreach (var tag in sortedTags)
             {
                 Core.SaveLoad.SerializationHelper.WriteString(writer, tag);
             }
 
             // Write coldDataCache (complex data)
             writer.Write(coldDataCache.Count);
-            foreach (var kvp in coldDataCache)
+            foreach (var kvp in SortedManaged(coldDataCache))
             {
                 writer.Write(kvp.Key);   // countryId (ushort)
                 SaveCountryColdData(writer, kvp.Value);

@@ -481,8 +481,11 @@ namespace Core.Units
 
             // Write cold data (only for units that have it)
             writer.Write(unitColdData.Count);
-            foreach (var kvp in unitColdData)
+            var coldIds = new System.Collections.Generic.List<ushort>(unitColdData.Keys);
+            coldIds.Sort(); // key order: the same state writes the same bytes before and after a load
+            foreach (ushort coldId in coldIds)
             {
+                var kvp = new System.Collections.Generic.KeyValuePair<ushort, UnitColdData>(coldId, unitColdData[coldId]);
                 writer.Write(kvp.Key);  // Unit ID
                 SaveUnitColdData(writer, kvp.Value);
             }

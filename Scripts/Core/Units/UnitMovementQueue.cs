@@ -448,11 +448,20 @@ namespace Core.Units
 
         // === Save/Load ===
 
+        static System.Collections.Generic.List<KeyValuePair<ushort, T>> Sorted<T>(Dictionary<ushort, T> map)
+        {
+            var list = new System.Collections.Generic.List<KeyValuePair<ushort, T>>(map);
+            list.Sort((a, b) => a.Key.CompareTo(b.Key));
+            return list;
+        }
+
         public void SaveState(System.IO.BinaryWriter writer)
         {
+            // Everything keyed in key order: a Dictionary's own order depends on its insert history, and the same state
+            // must write the same bytes before and after a load.
             writer.Write(movingUnits.Count);
 
-            foreach (var kvp in movingUnits)
+            foreach (var kvp in Sorted(movingUnits))
             {
                 writer.Write(kvp.Key); // unitID
                 writer.Write(kvp.Value.originProvinceID);
@@ -463,7 +472,7 @@ namespace Core.Units
 
             // Save paths for multi-hop movement
             writer.Write(unitPaths.Count);
-            foreach (var kvp in unitPaths)
+            foreach (var kvp in Sorted(unitPaths))
             {
                 writer.Write(kvp.Key); // unitID
                 writer.Write(kvp.Value.Count); // path length
@@ -473,6 +482,12 @@ namespace Core.Units
                 }
             }
 
+            // Units waiting at a blocked step (IsBlocked): a loaded game must hold them where the saved one did
+            var blocked = new System.Collections.Generic.List<ushort>(blockedUnits);
+            blocked.Sort();
+            writer.Write(blocked.Count);
+            foreach (ushort unitID in blocked) writer.Write(unitID);
+
             ArchonLogger.Log($"[UnitMovementQueue] Saved {movingUnits.Count} moving units, {unitPaths.Count} multi-hop paths", "core_simulation");
         }
 
@@ -480,6 +495,7 @@ namespace Core.Units
         {
             movingUnits.Clear();
             unitPaths.Clear();
+            blockedUnits.Clear();
 
             int count = reader.ReadInt32();
 
@@ -511,6 +527,13 @@ namespace Core.Units
                 }
 
                 unitPaths[unitID] = pathQueue;
+            }
+
+            // Blocked units (absent from saves made before they were written: the queue is last in the unit section)
+            if (reader.BaseStream.Position < reader.BaseStream.Length)
+            {
+                int blockedCount = reader.ReadInt32();
+                for (int i = 0; i < blockedCount; i++) blockedUnits.Add(reader.ReadUInt16());
             }
 
             ArchonLogger.Log($"[UnitMovementQueue] Loaded {movingUnits.Count} moving units, {unitPaths.Count} multi-hop paths", "core_simulation");

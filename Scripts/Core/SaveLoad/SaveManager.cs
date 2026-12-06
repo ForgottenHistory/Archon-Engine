@@ -478,7 +478,7 @@ namespace Core.SaveLoad
 
 
             // Save GAME layer GameSystems by calling their OnSave methods via reflection
-            foreach (var gameSystem in gameState.GetAllRegisteredGameSystems())
+            foreach (var gameSystem in SavedGameSystems())
             {
                 if (!gameSystem.IsInitialized)
                 {
@@ -586,7 +586,7 @@ namespace Core.SaveLoad
 
 
             // Load GAME layer GameSystems by calling their OnLoad methods via reflection
-            foreach (var gameSystem in gameState.GetAllRegisteredGameSystems())
+            foreach (var gameSystem in SavedGameSystems())
             {
                 if (!gameSystem.IsInitialized)
                 {
@@ -640,6 +640,15 @@ namespace Core.SaveLoad
         // ====================================================================
         // FILE PATH HELPER
         // ====================================================================
+
+        /// <summary>The GameSystems a save holds: the engine's own (DiplomacySystem, which GameState creates rather
+        /// than registers) and every one the game registered.</summary>
+        private System.Collections.Generic.IEnumerable<Core.Systems.GameSystem> SavedGameSystems()
+        {
+            if (gameState.Diplomacy != null) yield return gameState.Diplomacy;
+            foreach (var system in gameState.GetAllRegisteredGameSystems())
+                if (!ReferenceEquals(system, gameState.Diplomacy)) yield return system;
+        }
 
         private string GetSaveFilePath(string saveName)
         {

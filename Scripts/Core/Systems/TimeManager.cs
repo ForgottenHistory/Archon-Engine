@@ -136,9 +136,32 @@ namespace Core.Systems
             }
         }
 
+        readonly System.Collections.Generic.List<Func<bool>> holds = new System.Collections.Generic.List<Func<bool>>();
+
+        /// <summary>Holds the clock while the predicate returns true, whatever the pause state and speed: no hour
+        /// passes. For set-up spread over frames that writes start state (content loading): without a hold, time
+        /// started early (a key, a tool) would apply that state on a later day, and a save made before it would lack
+        /// it. The pause state is left as it is, so the clock simply runs once every hold has let go.</summary>
+        public void AddHold(Func<bool> holding)
+        {
+            if (holding != null) holds.Add(holding);
+        }
+
+        public void RemoveHold(Func<bool> holding) => holds.Remove(holding);
+
+        /// <summary>Some hold keeps the clock still (AddHold).</summary>
+        public bool IsHeld
+        {
+            get
+            {
+                for (int i = 0; i < holds.Count; i++) if (holds[i]()) return true;
+                return false;
+            }
+        }
+
         void Update()
         {
-            if (!isInitialized || isPaused)
+            if (!isInitialized || isPaused || IsHeld)
                 return;
 
             ProcessTimeTicks(Time.deltaTime);
