@@ -72,6 +72,7 @@
 ### Rendering/Labels/
 - **Map.Rendering.Labels.LabelPlacer** - Country label placement (pure C#, worker-thread safe): territory pieces, distance field, skeleton arc + centre lines, fit text size
 - **Map.Rendering.Labels.MapLabelRenderer** - Places labels in the background (re-places only countries whose territory changed), builds SDF letter-quad mesh (Archon/MapLabel, TextMeshPro runtime font asset)
+- **Map.Rendering.Markers.MapMarkerRenderer** - Map markers (`MapMarker`: map px, atlas rect, pivot, screen scale, zoom fade): atlas sprites standing on the heightmap, facing the camera at a screen size that grows a little with zoom (`Growth`), one draw call (Archon/MapMarker), far to near. GAME supplies the atlas and markers (`SetMarkers`); e.g. city seals
 - **Map.Rendering.Labels.MapLabelStyle / MapLabelStyles** - Label look and placement settings ("labels" section of the visual style data file)
 - **Map.Rendering.Labels.IMapLabelSource / DefaultMapLabelSource** - Label text (localized tag) and capital province; GAME override via MapRendererRegistry.LabelSource
 - **Map.Rendering.BorderTextureDebug** - Debug visualization for border textures
