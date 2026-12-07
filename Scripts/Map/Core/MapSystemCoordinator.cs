@@ -337,6 +337,8 @@ namespace Map.Core
 
         private void SetupRendering()
         {
+            FitMapPlaneToMap();
+
             // Publish map textures as shader globals
             if (textureManager != null)
             {
@@ -352,6 +354,24 @@ namespace Map.Core
             {
                 textureUpdateBridge.Initialize(gameState, textureManager, texturePopulator, ProvinceMapping, ownerTextureDispatcher, borderDispatcher);
             }
+        }
+
+        /// <summary>
+        /// Give the map plane the map's own proportions: keep its width, set its depth from the loaded map's
+        /// height / width. A plane with fixed proportions squashes any map of another aspect (one pixel must cover
+        /// the same world distance across and down). Runs before selection, borders, labels and the camera read
+        /// the plane's transform.
+        /// </summary>
+        private void FitMapPlaneToMap()
+        {
+            if (meshRenderer == null || textureManager == null || textureManager.MapWidth <= 0) return;
+            var t = meshRenderer.transform;
+            Vector3 scale = t.localScale;
+            float depth = scale.x * textureManager.MapHeight / textureManager.MapWidth;
+            if (Mathf.Abs(depth - scale.z) < 1e-4f * scale.x) return;
+            ArchonLogger.Log($"MapSystemCoordinator: map plane depth {scale.z:F2} -> {depth:F2} to match the map's " +
+                             $"{textureManager.MapWidth}x{textureManager.MapHeight} px", "map_initialization");
+            t.localScale = new Vector3(scale.x, scale.y, depth);
         }
 
         private void SetupInteraction()
