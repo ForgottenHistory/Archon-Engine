@@ -81,7 +81,21 @@ namespace Core.Systems
         private Action runWindowTicks;
         private bool windowDue;                   // this frame's Update found the clock running
         private volatile bool windowClosing;      // the main thread is at the join: finish this hour, start no other
+        private float windowDelta;                // the real time the hours out were started with
+        private long windowStarted;               // Stopwatch timestamp of their start
 
+        /// <summary>Free mode: this frame has input that game code will act on (a click, a key, a drag), so it must
+        /// have the game state: the frame waits for the hour. The GAME sets it; asked after input is read.</summary>
+        public static Func<bool> SyncWanted;
+
+        /// <summary>Free mode: how long hours run back to back before the simulation stops for a frame to read
+        /// the game state, in real seconds. 0: after every hour. Larger: fewer stops (more game hours a second
+        /// when the hours cost more than the frames allow), and the state drawn is that much older.</summary>
+        public float FreeSyncSeconds { get; set; } = 0.02f;
+
+        private bool Threaded => threadMode == SimulationThreadMode.Window || threadMode == SimulationThreadMode.Free;
+
+        private struct SimulationSync { }
         private struct SimulationJoin { }
         private struct SimulationBegin { }
 
@@ -99,7 +113,13 @@ namespace Core.Systems
                 if (phase.subSystemList == null) continue;
                 if (phase.type == typeof(UnityEngine.PlayerLoop.Initialization) && Array.FindIndex(phase.subSystemList, s => s.type == typeof(SimulationJoin)) < 0)
                 {
-                    phase.subSystemList = Inserted(phase.subSystemList, 0, typeof(SimulationJoin), () => windowOwner?.JoinWindow());
+                    phase.subSystemList = Inserted(phase.subSystemList, 0, typeof(SimulationJoin), () => windowOwner?.FrameStart());
+                    changed = true;
+                }
+                if (phase.type == typeof(PreUpdate) && Array.FindIndex(phase.subSystemList, s => s.type == typeof(SimulationSync)) < 0)
+                {
+                    // after EarlyUpdate has read the input, before anything acts on it
+                    phase.subSystemList = Inserted(phase.subSystemList, 0, typeof(SimulationSync), () => windowOwner?.SyncForInput());
                     changed = true;
                 }
                 if (phase.type == typeof(PostLateUpdate) && Array.FindIndex(phase.subSystemList, s => s.type == typeof(SimulationBegin)) < 0)
@@ -126,14 +146,42 @@ namespace Core.Systems
         /// <summary>Scripts and UI are done for this frame: the hours start.</summary>
         private void BeginWindow()
         {
-            if (threadMode != SimulationThreadMode.Window || !windowDue) return;
+            if (!Threaded || !windowDue) return;
             windowDue = false;
             if (simulationThread == null) simulationThread = new SimulationThread();
             if (simulationThread.IsBusy) return;
             windowClosing = false;
-            if (runWindowTicks == null) runWindowTicks = () => ProcessTimeTicks(pendingDelta, true);
+            windowDelta = pendingDelta;
+            pendingDelta = 0f;
+            windowStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (runWindowTicks == null) runWindowTicks = () => ProcessTimeTicks(windowDelta, true);
             simulationThread.Begin(runWindowTicks);
         }
+
+        /// <summary>First step of a frame. Window mode joins. Free mode joins only hours that are done; hours
+        /// still running go on, asked to stop at the next hour once they have run FreeSyncSeconds.</summary>
+        private void FrameStart()
+        {
+            if (simulationThread == null || !simulationThread.IsBusy) return;
+            if (threadMode == SimulationThreadMode.Free && !simulationThread.IsDone)
+            {
+                double ran = (System.Diagnostics.Stopwatch.GetTimestamp() - windowStarted) / (double)System.Diagnostics.Stopwatch.Frequency;
+                if (ran >= FreeSyncSeconds) windowClosing = true;
+                return;
+            }
+            JoinWindow();
+        }
+
+        /// <summary>Free mode, after the frame's input is read: input the game acts on needs the game state.</summary>
+        private void SyncForInput()
+        {
+            if (threadMode != SimulationThreadMode.Free || simulationThread == null || !simulationThread.IsBusy) return;
+            if (SyncWanted != null && SyncWanted()) JoinWindow();
+        }
+
+        /// <summary>Wait for hours that are out, so the caller may read game state and submit commands for the
+        /// rest of this frame (the debug bridge, a save). Does nothing when none are.</summary>
+        public void JoinNow() => JoinWindow();
 
         /// <summary>A new frame: the simulation finishes the hour it is in and the main thread has the game state
         /// again, with the hand-offs of those hours run. Does nothing when no hours are out.</summary>
@@ -279,16 +327,22 @@ namespace Core.Systems
 
         void Update()
         {
-            if (!isInitialized || isPaused || IsHeld)
-                return;
-
-            pendingDelta = Time.deltaTime; // read here: Unity's Time is the main thread's
-            if (threadMode == SimulationThreadMode.Window)
+            if (!isInitialized) return;
+            if (threadMode == SimulationThreadMode.Window) JoinWindow(); // the frame's first step has done it; here for a mode switched mid-frame
+            if (Threaded && simulationThread != null && simulationThread.IsBusy)
             {
-                JoinWindow();     // the frame's first step has done it; here for a mode switched mid-frame
-                windowDue = true; // the hours start when this frame's scripts and UI are done (BeginWindow)
-                return;           // buffers are swapped at the join
+                // Free mode, hours still out: this frame's time goes to the next hours
+                if (!isPaused) pendingDelta += Time.deltaTime;
+                return;
             }
+            if (isPaused || IsHeld) { pendingDelta = 0f; return; }
+            if (Threaded)
+            {
+                pendingDelta += Time.deltaTime; // read here: Unity's Time is the main thread's
+                windowDue = true;               // the hours start when this frame's scripts and UI are done (BeginWindow)
+                return;                         // buffers are swapped at the join
+            }
+            pendingDelta = Time.deltaTime;
             if (runPendingTicks == null) runPendingTicks = () => ProcessTimeTicks(pendingDelta, false);
             RunSimulation(runPendingTicks);
 

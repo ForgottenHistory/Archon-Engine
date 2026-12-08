@@ -74,7 +74,7 @@ namespace Map.MapModes
 
         void Update()
         {
-            if (!isInitialized) return;
+            if (!isInitialized || !global::Core.Systems.SimulationThread.IsStateAvailable) return; // handlers read game state
 
             if (autoUpdateTextures && Time.time - lastUpdateTime > updateInterval)
             {
@@ -423,7 +423,7 @@ namespace Map.MapModes
         void LateUpdate()
         {
             // Process deferred update at end of frame (after all events have fired)
-            if (hasPendingDeferredUpdate && pendingDeferredHandler != null)
+            if (hasPendingDeferredUpdate && pendingDeferredHandler != null && global::Core.Systems.SimulationThread.IsStateAvailable)
             {
                 if (gameState?.ProvinceQueries != null && gameState?.CountryQueries != null && provinceMapping != null)
                 {

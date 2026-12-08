@@ -49,6 +49,12 @@ namespace Utils
         /// and kept up to date while it stays up.</summary>
         public static Func<Vector2, string> WorldText;
 
+        /// <summary>The GAME says whether tooltip text may be worked out this frame (text functions read game
+        /// state; a game whose simulation runs on its own thread says no while it runs). A tooltip already shown
+        /// stays as it is meanwhile. Unset: always.</summary>
+        public static Func<bool> MayReadNow;
+        internal static bool MayRead => MayReadNow == null || MayReadNow();
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Reset()
         {
@@ -212,6 +218,7 @@ namespace Utils
                     Hide();
                 }
                 if (owner == null || now - hoverStart < Delay) return;
+                if (!Tooltips.MayRead) return;
                 if (!shown || (ownerLive && now >= nextRefresh))
                 {
                     Show(ownerText != null ? ownerText() : owner.tooltip);
@@ -233,7 +240,7 @@ namespace Utils
                     worldAnchor = mouse;   // still moving: the delay starts again where it rests
                     hoverStart = now;
                 }
-                if (Tooltips.WorldText == null || now - hoverStart < WorldDelay) return;
+                if (Tooltips.WorldText == null || now - hoverStart < WorldDelay || !Tooltips.MayRead) return;
                 if (!shown || now >= nextRefresh)
                 {
                     Show(Tooltips.WorldText(mouse));

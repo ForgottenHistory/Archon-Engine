@@ -255,6 +255,7 @@ namespace Core.Units
         /// <summary>Get unit state by ID</summary>
         public UnitState GetUnit(ushort unitID)
         {
+            Core.Systems.SimulationThread.CheckRead();
             if (unitID == 0 || unitID >= capacity)
                 return default;
             return units[unitID];
@@ -307,6 +308,7 @@ namespace Core.Units
         /// </summary>
         public List<ushort> GetAllUnits()
         {
+            Core.Systems.SimulationThread.CheckRead();
             var result = new List<ushort>(unitCount);
             for (int id = 1; id < nextID && id < capacity; id++)
             {

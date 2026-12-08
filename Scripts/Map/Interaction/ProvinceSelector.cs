@@ -212,6 +212,7 @@ namespace Map.Interaction
             {
                 return;
             }
+            if (!global::Core.Systems.SimulationThread.IsStateAvailable) return; // hover and click handlers read game state; a frame with a click has it
 
             // Handle hover detection (nothing is hovered while the pointer is over a blocking map object)
             ushort hoveredProvince = IsPointerBlocked() ? (ushort)0 : GetProvinceAtMousePosition(mainCamera);

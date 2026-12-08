@@ -303,7 +303,7 @@ namespace Map.Rendering.Labels
             if (job != null && job.IsCompleted)
                 FinishJob();
 
-            if (job == null && font != null &&
+            if (job == null && font != null && global::Core.Systems.SimulationThread.IsStateAvailable &&
                 (placeAll || (dirtyCountries.Count > 0 && (Time.unscaledTime - lastChangeTime >= ChangeSettleSeconds
                                                             || Time.unscaledTime - firstChangeTime >= ChangeMaxWaitSeconds))))
                 StartJob();

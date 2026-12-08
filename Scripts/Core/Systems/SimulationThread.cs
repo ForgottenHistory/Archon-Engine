@@ -25,6 +25,13 @@ namespace Core.Systems
         /// finishes the hour it is in and leaves the rest for the next window: a frame waits for one hour at
         /// most, and when the hours cost more than the frames allow, the game clock slows, not the frames.</summary>
         Window = 2,
+
+        /// <summary>On the simulation thread, and frames do not wait for it. A frame that finds the hours still
+        /// running draws what it has and reads no game state (<see cref="SimulationThread.IsStateAvailable"/> is
+        /// false: per-frame readers skip their reads); a frame that finds them done reads as always and starts
+        /// the next hours. A frame with input the game acts on waits for the hour, so what the player does
+        /// still shows at once. The frame rate no longer follows the cost of an hour.</summary>
+        Free = 3,
     }
 
     /// <summary>
@@ -111,6 +118,34 @@ namespace Core.Systems
         /// <summary>A simulation thread is working and the main thread has not joined it: game state is changing
         /// and must not be read or written from the main thread.</summary>
         public static bool IsSimulationRunning => anyBusy;
+
+        /// <summary>Game state may be read and commands submitted here and now: always on the simulation thread,
+        /// on the main thread whenever no hours are out. False only in frames of Free mode that did not wait for
+        /// the simulation: presentation then keeps drawing what it read last.</summary>
+        public static bool IsStateAvailable => !anyBusy || onSimulationThread;
+
+        /// <summary>The work handed over has finished (Join returns at once).</summary>
+        public bool IsDone => !busy || workDone.IsSet;
+
+        /// <summary>Debug check inside accessors of game state: logs an error, once per calling place, when the
+        /// main thread reads while the simulation runs. The caller's chain is in the message. Costs a field read
+        /// when the simulation is idle.</summary>
+        public static void CheckRead()
+        {
+            if (!anyBusy || onSimulationThread || !IsMainThread) return;
+            var trace = new System.Diagnostics.StackTrace(1, false);
+            var chain = new System.Text.StringBuilder();
+            for (int i = 0; i < trace.FrameCount && i < 6; i++)
+            {
+                var method = trace.GetFrame(i).GetMethod();
+                if (method == null) continue;
+                if (chain.Length > 0) chain.Append(" < ");
+                chain.Append(method.DeclaringType != null ? method.DeclaringType.Name : "?").Append('.').Append(method.Name);
+            }
+            string key = chain.ToString();
+            lock (reportedOverlaps) { if (!reportedOverlaps.Add(key)) return; }
+            Debug.LogError("SimulationThread: game state read on the main thread while the simulation runs: " + key);
+        }
 
         private static readonly System.Collections.Generic.HashSet<string> reportedOverlaps = new System.Collections.Generic.HashSet<string>();
 

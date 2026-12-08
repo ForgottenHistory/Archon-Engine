@@ -376,7 +376,9 @@ namespace Core
             if (!IsInitialized)
                 return;
 
-            // Process all queued events
+            // Process all queued events (a frame that did not wait for the simulation leaves them for one that has
+            // the game state: handlers read it)
+            if (!Systems.SimulationThread.IsStateAvailable) return;
             EventBus?.ProcessEvents();
 
             #if UNITY_EDITOR

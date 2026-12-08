@@ -181,6 +181,7 @@ namespace Engine
 
         static void RunQueued()
         {
+            if (!queue.IsEmpty) TimeOrNull()?.JoinNow(); // commands read and change game state
             while (queue.TryDequeue(out var r))
             {
                 r.Started = Time.realtimeSinceStartup;
@@ -212,6 +213,7 @@ namespace Engine
         {
             while (!request.Answered)
             {
+                if (!Core.Systems.SimulationThread.IsStateAvailable) { yield return null; continue; } // hours are out: ask in a frame that has the game state
                 bool finished;
                 try { finished = done(); }
                 catch (Exception e) { request.Fail($"{e.GetType().Name}: {e.Message}"); yield break; }
@@ -255,13 +257,13 @@ namespace Engine
                 if (speed > 0) time.StartTime();
                 r.Reply($"speed {time.GameSpeed}");
             });
-            Register("simthread", "simthread [inline|blocking|window]: where the hours run (the time manager's thread mode), or set it", r =>
+            Register("simthread", "simthread [inline|blocking|window|free]: where the hours run (the time manager's thread mode), or set it", r =>
             {
                 var time = TimeOrNull();
                 if (time == null) { r.Fail("no game running"); return; }
                 if (r.Words.Length > 0)
                 {
-                    if (!System.Enum.TryParse(r.Words[0], true, out Core.Systems.SimulationThreadMode mode)) { r.Fail("simthread [inline|blocking|window]"); return; }
+                    if (!System.Enum.TryParse(r.Words[0], true, out Core.Systems.SimulationThreadMode mode)) { r.Fail("simthread [inline|blocking|window|free]"); return; }
                     time.ThreadMode = mode;
                 }
                 r.Reply(time.ThreadMode.ToString().ToLowerInvariant());

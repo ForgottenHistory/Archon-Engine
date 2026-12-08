@@ -312,7 +312,7 @@ namespace Core.Systems
 
         // ===== DATA ACCESS OPERATIONS (delegated to ProvinceDataManager) =====
 
-        public ushort GetProvinceOwner(ushort provinceId) => dataManager.GetProvinceOwner(provinceId);
+        public ushort GetProvinceOwner(ushort provinceId) { SimulationThread.CheckRead(); return dataManager.GetProvinceOwner(provinceId); }
         /// <summary>
         /// Goes up whenever any province's owner changes (SetProvinceOwner, initial load, save load). A system
         /// that caches something derived from owners (who may enter where, borders between countries) compares
@@ -325,7 +325,7 @@ namespace Core.Systems
         /// controls what is still current. Not saved: only compare within a run.
         /// </summary>
         public int ControlVersion => dataManager.ControlVersion;
-        public ushort GetProvinceController(ushort provinceId) => dataManager.GetProvinceController(provinceId);
+        public ushort GetProvinceController(ushort provinceId) { SimulationThread.CheckRead(); return dataManager.GetProvinceController(provinceId); }
 
         /// <summary>
         /// The tick the province's effective controller (its controller, else its owner) last changed; false when it

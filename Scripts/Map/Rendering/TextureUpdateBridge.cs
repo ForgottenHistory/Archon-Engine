@@ -75,7 +75,7 @@ namespace Map.Rendering
         void Update()
         {
             // Process batched updates
-            if (isInitialized && pendingProvinceUpdates.Count > 0 &&
+            if (isInitialized && pendingProvinceUpdates.Count > 0 && global::Core.Systems.SimulationThread.IsStateAvailable &&
                 Time.time - lastBatchTime > BatchUpdateDelay)
             {
                 ProcessPendingUpdates();

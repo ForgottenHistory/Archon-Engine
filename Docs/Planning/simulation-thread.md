@@ -1,6 +1,6 @@
 # Simulation Thread
 
-**Status:** Stages 0 and 1 built (`TimeManager.ThreadMode`: Inline, the default, Blocking, Window). For one game the audit is clean and the same days from a late save give the same game state in every mode. Stage 2 not started
+**Status:** Stages 0 and 1 built (`TimeManager.ThreadMode`: Inline, the default, Blocking, Window). For one game the audit is clean and the same days from a late save give the same game state in every mode. Free mode (stage 2 below, reordered) is built and being tested
 
 ## Core Principle
 
@@ -114,11 +114,22 @@ The move is staged so the game keeps running at every step.
    catches the two obvious ways in. Measured on a late-game save at the top speed, over eight seconds
    in the middle of a run: 48 ms a frame with four hours in each (21 fps) became 13 ms with one hour in each
    (77 fps), at the same 83 game hours per second.
-2. **Published views.** Per-frame readers move to published views one at a time: province controllers and owners,
-   units and their counters, battles, the clock and top bar, map modes. Each migrated reader stops needing the
-   simulation idle.
-3. **Free running.** Once nothing reads the live state every frame, the join at frame start becomes a pause only
-   when one is asked for. Remaining on-demand readers (tooltips, open panels, saves, the bridge) use pauses.
+2. **Free running, every reader on pauses** (reordered: this was stage 3, after the views). `ThreadMode.Free`:
+   a frame that finds the hours still running does not wait. `SimulationThread.IsStateAvailable` is false in
+   it, every per-frame reader of game state checks that first and keeps what it drew last, and the event bus
+   delivers in a frame that has the state. A frame that finds the hours done joins, reads as always and starts
+   the next hours. Hours run back to back for `FreeSyncSeconds` (20 ms) before the simulation stops at an hour
+   for a frame to read. A frame with input the game acts on (`TimeManager.SyncWanted`, the game's predicate,
+   asked after the input is read) waits for the hour, so the player's actions stay immediate; the debug bridge
+   and saves wait too (`JoinNow`). `SimulationThread.CheckRead()` in central accessors logs any main-thread
+   read the guards missed, with its call chain.
+
+   Measured on the same late-game save at the top speed: 13 ms a frame (76 fps) in window mode became 6.5 ms
+   (155 fps), at the same 80 game hours per second, and the same days give the same game state as inline.
+   A sync interval of 0 (stop after every hour) measured far worse (30 fps, 14 hours a second) and is not
+   understood yet.
+3. **Published views, where they pay.** A reader whose skipped frames show, or whose reads cost the simulation
+   too much waiting, gets a view published at the hour instead.
 4. **Parallel systems.** Separately: systems whose work splits cleanly (supply, combat per battle, path searches,
    trigger evaluation per country) use jobs with a fixed merge order.
 
