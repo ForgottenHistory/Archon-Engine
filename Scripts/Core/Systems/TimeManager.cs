@@ -274,6 +274,9 @@ namespace Core.Systems
             this.eventBus = eventBus;
             this.provinceSystem = provinceSystem;
             windowOwner = this;
+#if UNITY_EDITOR
+            SimulationThread.MenuTarget = this;
+#endif
 
             // Set up calendar (default to StandardCalendar if not provided)
             calendar = customCalendar ?? new StandardCalendar();

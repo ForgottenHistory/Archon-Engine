@@ -19,6 +19,11 @@ the game speed: when the hours cost more than real time allows, the clock runs s
 `TimeManager.ThreadMode` (`SimulationThreadMode`), switchable while the game runs; the debug bridge's
 `simthread [inline|blocking|window|free]` reads or sets it.
 
+In the editor the menu **Archon > Simulation Thread** (Game's Choice, Inline, Window, Free; remembered per
+machine) overrides the game's choice, for a comparison when something looks like a threading fault. A game passes
+its choice through `SimulationThread.EditorChoice(mode)` where it sets the mode; a menu choice applies at once in
+Play.
+
 | Mode | Where the hours run | What a frame waits for |
 |---|---|---|
 | `Inline` | inside `TimeManager.Update` on the main thread | all of the frame's hours |

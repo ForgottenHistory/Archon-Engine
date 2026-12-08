@@ -158,6 +158,50 @@ namespace Core.Systems
             Debug.LogError($"SimulationThread: {what} on the main thread while the simulation runs. Game state is only the main thread's between Join and Begin.");
         }
 
+        // ---- The editor's override: menu Archon > Simulation Thread, remembered per machine ----
+
+        /// <summary>The mode a game should start in: its own choice, unless the editor's menu Archon > Simulation
+        /// Thread names one (a comparison when something looks like a threading fault). A game passes its choice
+        /// through this where it sets <see cref="TimeManager.ThreadMode"/>. Outside the editor: the game's choice.</summary>
+        public static SimulationThreadMode EditorChoice(SimulationThreadMode gameChoice)
+        {
+#if UNITY_EDITOR
+            int chosen = UnityEditor.EditorPrefs.GetInt(MenuPref, -1);
+            if (chosen >= 0) return (SimulationThreadMode)chosen;
+#endif
+            return gameChoice;
+        }
+
+#if UNITY_EDITOR
+        private const string MenuPref = "Archon.SimulationThread.Mode";
+        private const string MenuRoot = "Archon/Simulation Thread/";
+
+        /// <summary>The time manager a menu choice applies to at once in Play (set by the time manager).</summary>
+        internal static TimeManager MenuTarget;
+
+        private static void Choose(int mode)
+        {
+            UnityEditor.EditorPrefs.SetInt(MenuPref, mode);
+            if (mode >= 0 && Application.isPlaying && MenuTarget != null) MenuTarget.ThreadMode = (SimulationThreadMode)mode;
+            Debug.Log(mode < 0 ? "Simulation thread: the game's own choice, from the next Play" : $"Simulation thread: {(SimulationThreadMode)mode}");
+        }
+
+        private static bool Checked(string item, int mode)
+        {
+            UnityEditor.Menu.SetChecked(MenuRoot + item, UnityEditor.EditorPrefs.GetInt(MenuPref, -1) == mode);
+            return true;
+        }
+
+        [UnityEditor.MenuItem(MenuRoot + "Game's Choice", false, 0)] private static void ChooseGame() => Choose(-1);
+        [UnityEditor.MenuItem(MenuRoot + "Game's Choice", true)] private static bool CheckGame() => Checked("Game's Choice", -1);
+        [UnityEditor.MenuItem(MenuRoot + "Inline (hours inside the frame)", false, 20)] private static void ChooseInline() => Choose((int)SimulationThreadMode.Inline);
+        [UnityEditor.MenuItem(MenuRoot + "Inline (hours inside the frame)", true)] private static bool CheckInline() => Checked("Inline (hours inside the frame)", (int)SimulationThreadMode.Inline);
+        [UnityEditor.MenuItem(MenuRoot + "Window (frames wait for one hour)", false, 21)] private static void ChooseWindow() => Choose((int)SimulationThreadMode.Window);
+        [UnityEditor.MenuItem(MenuRoot + "Window (frames wait for one hour)", true)] private static bool CheckWindow() => Checked("Window (frames wait for one hour)", (int)SimulationThreadMode.Window);
+        [UnityEditor.MenuItem(MenuRoot + "Free (frames don't wait)", false, 22)] private static void ChooseFree() => Choose((int)SimulationThreadMode.Free);
+        [UnityEditor.MenuItem(MenuRoot + "Free (frames don't wait)", true)] private static bool CheckFree() => Checked("Free (frames don't wait)", (int)SimulationThreadMode.Free);
+#endif
+
         /// <summary>Run the work on the simulation thread and wait for it. An exception it throws is thrown here
         /// again, with its stack. Called on the simulation thread itself, the work runs at once.</summary>
         public void Run(Action action)

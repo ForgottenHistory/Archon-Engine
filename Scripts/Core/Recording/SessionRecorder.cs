@@ -109,7 +109,8 @@ namespace Core.Recording
         readonly Dictionary<ushort, string> tags = new Dictionary<ushort, string>();
         readonly RecordingTable commands, log, notes;
         ulong lastFlushDay = ulong.MaxValue;
-        bool inLog;
+        [System.ThreadStatic] static bool inLog;
+        readonly object logLock = new object();
         // cost: Stopwatch ticks this week per source (by type name) and for the built-in parts
         readonly Dictionary<string, long> cost = new Dictionary<string, long>();
         ulong costWeek = ulong.MaxValue;
@@ -161,7 +162,7 @@ namespace Core.Recording
             if (options.Log)
             {
                 log = Table("log", "level\tmessage\twhere");
-                Application.logMessageReceived += OnLog;
+                Application.logMessageReceivedThreaded += OnLog; // the simulation thread's warnings and errors too
             }
             if (options.Notes)
                 notes = Table("notes", "system\tkind\tcountry\tunit\tprovince\ttarget\ttext");
@@ -176,6 +177,8 @@ namespace Core.Recording
             get
             {
                 ulong tick = Tick;
+                // a log line from the main thread while the simulation runs takes the date last worked out
+                if (date != null && !Systems.SimulationThread.IsStateAvailable) return date;
                 if (tick != dateTick || date == null)
                 {
                     var t = GameState.Time.GetCurrentGameTime();
@@ -275,7 +278,7 @@ namespace Core.Recording
             if (Stopped) return;
             Stopped = true;
             if (commands != null && GameState.CommandProcessor != null) GameState.CommandProcessor.CommandExecuted -= OnCommand;
-            if (log != null) Application.logMessageReceived -= OnLog;
+            if (log != null) Application.logMessageReceivedThreaded -= OnLog;
             foreach (var t in tables.Values)
             {
                 try { t.Close(); } catch { /* closing anyway */ }
@@ -388,7 +391,7 @@ namespace Core.Recording
                     int nl = stack.IndexOf('\n');
                     where = nl > 0 ? stack.Substring(0, nl) : stack;
                 }
-                log.Row($"{type}\t{Clean(message)}\t{Clean(where)}");
+                lock (logLock) log.Row($"{type}\t{Clean(message)}\t{Clean(where)}"); // any thread may log
             }
             finally { inLog = false; }
         }
