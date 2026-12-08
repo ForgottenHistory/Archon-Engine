@@ -28,6 +28,18 @@ namespace Core.Systems
         public HashSet<ushort> ForbiddenProvinces;
 
         /// <summary>
+        /// More provinces that cannot be traversed, checked with ForbiddenProvinces: a caller with a large shared set
+        /// (an enemy's land) and a few extra blocks passes both instead of copying the large one.
+        /// </summary>
+        public HashSet<ushort> MoreForbiddenProvinces;
+
+        /// <summary>
+        /// The goal may be entered even when a forbidden set holds it (a march into enemy land that ends there).
+        /// The start is never checked: a unit may always leave where it stands.
+        /// </summary>
+        public bool GoalAlwaysAllowed;
+
+        /// <summary>
         /// Provinces to avoid if possible (soft block).
         /// Will be used if no alternative exists, but with high penalty.
         /// </summary>

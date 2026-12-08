@@ -151,7 +151,7 @@ namespace Core.Systems
             // The cache is keyed on (start, goal) only, so it is only valid for uniform costs: a cost
             // calculator may depend on the unit (owner, type) and on state that changes (ownership, wars)
             bool cacheable = options.UseCache && pathCache != null &&
-                             options.ForbiddenProvinces == null && options.AvoidProvinces == null &&
+                             options.ForbiddenProvinces == null && options.MoreForbiddenProvinces == null && options.AvoidProvinces == null &&
                              (options.CostCalculator == null || options.CostCalculator == UniformCostCalculator.Instance);
 
             // Try cache first
@@ -168,7 +168,8 @@ namespace Core.Systems
             PathResult result;
 
             bool hasCustomCosts = options.CostCalculator != null && options.CostCalculator != UniformCostCalculator.Instance;
-            bool hasForbidden = options.ForbiddenProvinces != null && options.ForbiddenProvinces.Count > 0;
+            bool hasForbidden = options.ForbiddenProvinces != null && options.ForbiddenProvinces.Count > 0
+                                || options.MoreForbiddenProvinces != null && options.MoreForbiddenProvinces.Count > 0;
             bool hasAvoid = options.AvoidProvinces != null && options.AvoidProvinces.Count > 0;
             bool hasLegacyValidator = legacyValidator != null;
 
@@ -350,8 +351,11 @@ namespace Core.Systems
             var costCalculator = options.GetEffectiveCostCalculator();
             var context = options.Context;
             var forbidden = options.ForbiddenProvinces;
+            var moreForbidden = options.MoreForbiddenProvinces;
+            bool goalAllowed = options.GoalAlwaysAllowed;
             var avoid = options.AvoidProvinces;
             if (forbidden != null && forbidden.Count == 0) forbidden = null;
+            if (moreForbidden != null && moreForbidden.Count == 0) moreForbidden = null;
             if (avoid != null && avoid.Count == 0) avoid = null;
             int maxLength = options.MaxPathLength;
             var offsets = mOffsets;
@@ -396,7 +400,8 @@ namespace Core.Systems
                     if (mClosed[neighbor] == stamp)
                         continue;
 
-                    if (forbidden != null && forbidden.Contains(neighbor))
+                    if ((forbidden != null && forbidden.Contains(neighbor) || moreForbidden != null && moreForbidden.Contains(neighbor))
+                        && !(goalAllowed && neighbor == goal))
                         continue;
 
                     if (legacyValidator != null && !legacyValidator(neighbor, context.UnitOwnerCountryId, context.UnitTypeId))
