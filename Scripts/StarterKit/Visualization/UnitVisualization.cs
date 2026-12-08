@@ -253,7 +253,7 @@ namespace StarterKit
         {
             if (!isInitialized) return;
 
-            if (isDirty)
+            if (isDirty && Core.Systems.SimulationThread.IsStateAvailable)
             {
                 RebuildMatrices();
                 isDirty = false;

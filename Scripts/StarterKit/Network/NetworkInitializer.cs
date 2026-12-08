@@ -119,6 +119,13 @@ namespace StarterKit
         {
             // Poll network each frame
             networkManager?.Poll();
+            // the lockstep time sync drives the clock from the main thread: a session runs the hours inline
+            if (IsMultiplayer)
+            {
+                var time = Engine.ArchonEngine.Instance?.GameState?.Time;
+                if (time != null && time.ThreadMode != Core.Systems.SimulationThreadMode.Inline)
+                    time.ThreadMode = Core.Systems.SimulationThreadMode.Inline;
+            }
             lateJoinHandler?.Update();
         }
 

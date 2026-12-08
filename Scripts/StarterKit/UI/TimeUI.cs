@@ -61,6 +61,7 @@ namespace StarterKit
         {
             if (!IsInitialized || timeManager == null)
                 return;
+            if (!Core.Systems.SimulationThread.IsStateAvailable) return; // the hours are still running: keep what is shown
 
             UpdateDisplay();
             UpdateControlsEnabled();

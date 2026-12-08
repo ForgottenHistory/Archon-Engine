@@ -76,6 +76,21 @@ Code the hour or day tick can reach runs on the simulation thread in every mode 
   only in frames that have the state.
 - **Tooltips**: the game sets `Utils.Tooltips.MayReadNow`; while it says no, a shown tooltip stays as it is.
 
+## The StarterKit
+
+The StarterKit runs in Free mode (`Initializer`'s `simulationThread` field) and shows each rule in small:
+
+- `EconomySystem` and `AISystem` do the month's work in `TimeManager.OnMonthlyTick`, the synchronous hook, so it
+  runs inside the tick on the simulation thread. (They used to subscribe to the bus's `MonthlyTickEvent`, which
+  is delivered on the main thread frames later.) They reach systems through `GameState.Countries`, `Provinces`
+  and `Time`, not Unity's `GetComponent`, which only works on the main thread.
+- What they tell the UI (`GoldChangedEvent`) goes through the event bus, delivered in a frame that has the state.
+- `TimeUI` and `UnitVisualization` check `IsStateAvailable` before reading.
+- `Initializer` sets `TimeManager.SyncWanted` (a click, a key, a held button) and `Tooltips.MayReadNow`.
+- A multiplayer session switches to Inline (`NetworkInitializer`): the lockstep time sync is not thread-ready.
+- A game that builds on the StarterKit's initializer and chooses the mode itself sets
+  `Initializer.GameSetsThreadMode` before the scene loads.
+
 ## Finding mistakes
 
 - **`Tools~/thread-audit`** (Mono.Cecil, reads the compiled assemblies): walks the call graph from

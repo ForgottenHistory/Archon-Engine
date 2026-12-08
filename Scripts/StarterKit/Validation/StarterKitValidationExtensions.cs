@@ -140,7 +140,7 @@ namespace StarterKit.Validation
         /// </summary>
         public static ValidationBuilder ProvinceOwnedByCountry(this ValidationBuilder v, ProvinceId provinceId, ushort countryId)
         {
-            var provinceSystem = v.GameState?.GetComponent<Core.Systems.ProvinceSystem>();
+            var provinceSystem = v.GameState?.Provinces;
             if (provinceSystem == null)
             {
                 return v.Fail("ProvinceSystem not available");

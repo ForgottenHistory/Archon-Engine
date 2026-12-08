@@ -64,8 +64,9 @@ namespace StarterKit
             neighborBuffer = new NativeList<ushort>(32, Allocator.Persistent);
             candidateBuffer = new NativeList<ushort>(256, Allocator.Persistent);
 
-            // Subscribe to monthly tick (token auto-disposed on Dispose)
-            subscriptions.Add(gameState.EventBus.Subscribe<MonthlyTickEvent>(OnMonthlyTick));
+            // The month's work runs inside the tick (the time manager's synchronous hook), where the hours run:
+            // on the simulation thread when the game uses one. A bus event would arrive on the main thread, frames later
+            gameState.Time.OnMonthlyTick += OnMonthlyTick;
 
             if (logProgress)
             {
@@ -73,7 +74,7 @@ namespace StarterKit
             }
         }
 
-        private void OnMonthlyTick(MonthlyTickEvent evt)
+        private void OnMonthlyTick(int month)
         {
             ProcessAI();
         }
@@ -88,17 +89,17 @@ namespace StarterKit
             if (networkInit != null && networkInit.IsMultiplayer && !networkInit.IsHost)
                 return;
 
-            var countrySystem = gameState.GetComponent<CountrySystem>();
+            var countrySystem = gameState.Countries;
             if (countrySystem == null)
                 return;
 
-            var provinceSystem = gameState.GetComponent<Core.Systems.ProvinceSystem>();
+            var provinceSystem = gameState.Provinces;
             if (provinceSystem == null)
                 return;
 
             // Reseed random with current tick for deterministic multiplayer behavior
             // All clients at the same tick will generate the same random sequence
-            var timeManager = gameState.GetComponent<TimeManager>();
+            var timeManager = gameState.Time;
             if (timeManager != null)
             {
                 random.SetSeed((uint)timeManager.CurrentTick);
@@ -267,6 +268,7 @@ namespace StarterKit
             if (isDisposed) return;
             isDisposed = true;
 
+            if (gameState?.Time != null) gameState.Time.OnMonthlyTick -= OnMonthlyTick;
             subscriptions.Dispose();
 
             if (ownedProvincesBuffer.IsCreated) ownedProvincesBuffer.Dispose();

@@ -74,8 +74,9 @@ namespace StarterKit
             // Mark all income as needing recalculation
             InvalidateAllIncome();
 
-            // Subscribe to monthly tick (token auto-disposed on Dispose)
-            subscriptions.Add(gameState.EventBus.Subscribe<MonthlyTickEvent>(OnMonthlyTick));
+            // The month's work runs inside the tick (the time manager's synchronous hook), where the hours run:
+            // on the simulation thread when the game uses one. A bus event would arrive on the main thread, frames later
+            gameState.Time.OnMonthlyTick += OnMonthlyTick;
 
             // Subscribe to province ownership changes to invalidate income cache
             subscriptions.Add(gameState.EventBus.Subscribe<ProvinceOwnershipChangedEvent>(OnProvinceOwnershipChanged));
@@ -129,12 +130,13 @@ namespace StarterKit
         {
             if (isDisposed) return;
 
+            if (gameState?.Time != null) gameState.Time.OnMonthlyTick -= OnMonthlyTick;
             subscriptions.Dispose();
             if (provinceBuffer.IsCreated) provinceBuffer.Dispose();
             isDisposed = true;
         }
 
-        private void OnMonthlyTick(MonthlyTickEvent evt)
+        private void OnMonthlyTick(int month)
         {
             // Collect income for ALL countries with provinces
             CollectIncomeForAllCountries();

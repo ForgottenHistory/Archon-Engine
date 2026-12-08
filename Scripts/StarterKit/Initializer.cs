@@ -63,6 +63,16 @@ namespace StarterKit
         [SerializeField] private bool initializeOnStart = true;
         [SerializeField] private bool logProgress = false;
 
+        [Tooltip("Where the hours run (Docs/Engine/simulation-thread.md). Free: on the simulation thread, frames don't wait for them. Multiplayer sessions switch to Inline.")]
+        [SerializeField] private Core.Systems.SimulationThreadMode simulationThread = Core.Systems.SimulationThreadMode.Free;
+
+        /// <summary>A game built on the StarterKit's initializer chooses the thread mode itself (set before the
+        /// scene loads): the initializer then leaves the time manager's mode and the free mode hooks alone.</summary>
+        public static bool GameSetsThreadMode;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetThreadModeOwner() => GameSetsThreadMode = false;
+
         [Header("Demo Systems")]
         [Tooltip("Gold, income and the resource bar. A game with its own economy turns this off.")]
         [SerializeField] private bool enableEconomy = true;
@@ -209,6 +219,15 @@ namespace StarterKit
             // Access ENGINE systems via facade
             var gameState = engine.GameState;
             var timeManager = engine.TimeManager;
+            if (!GameSetsThreadMode && timeManager != null)
+            {
+                timeManager.ThreadMode = simulationThread;
+                // Free mode: a frame the player acts in (a click, a key, a drag) waits for the hour that is out, and
+                // tooltip text is worked out only in frames that have the game state
+                Core.Systems.TimeManager.SyncWanted = () => Input.anyKeyDown || Input.GetMouseButton(0) || Input.GetMouseButton(1)
+                    || Input.GetMouseButtonUp(0) || Input.GetMouseButtonUp(1);
+                global::Utils.Tooltips.MayReadNow = () => Core.Systems.SimulationThread.IsStateAvailable;
+            }
             var selector = engine.ProvinceSelector;
             var highlighter = engine.ProvinceHighlighter;
             var saveManager = engine.SaveManager;
