@@ -1,6 +1,6 @@
 # Simulation Thread
 
-**Status:** Stages 0 and 1 built (`TimeManager.ThreadMode`: Inline, the default, Blocking, Window). For one game the audit is clean and the same days from a late save give the same game state in every mode. Free mode (stage 2 below, reordered) is built and being tested
+**Status:** Stages 0 and 1 built (`TimeManager.ThreadMode`: Inline, the default, Blocking, Window). For one game the audit is clean and the same days from a late save give the same game state in every mode. Free mode (stage 2 below, reordered) is built and is that game's default
 
 ## Core Principle
 
