@@ -1,6 +1,8 @@
 using UnityEngine;
 using System;
 using Core.Data;
+using UnityEngine.LowLevel;
+using UnityEngine.PlayerLoop;
 
 namespace Core.Systems
 {
@@ -52,6 +54,8 @@ namespace Core.Systems
             get => threadMode;
             set
             {
+                JoinWindow(); // hours of the old mode still running
+                windowDue = false;
                 threadMode = value;
                 if (value == SimulationThreadMode.Inline)
                 {
@@ -61,17 +65,91 @@ namespace Core.Systems
             }
         }
 
-        /// <summary>Runs simulation work where the hours run: at once in Inline mode, on the simulation thread
-        /// (waited for) otherwise.</summary>
+        /// <summary>Runs simulation work where the hours run and waits for it: at once in Inline mode, on the
+        /// simulation thread otherwise.</summary>
         private void RunSimulation(Action work)
         {
             if (threadMode == SimulationThreadMode.Inline) { work(); return; }
+            JoinWindow();
             if (simulationThread == null) simulationThread = new SimulationThread();
             simulationThread.Run(work);
         }
 
+        // ---- Window mode: the hours run while the main thread renders ----
+
+        private static TimeManager windowOwner;   // the time manager the player loop steps call
+        private Action runWindowTicks;
+        private bool windowDue;                   // this frame's Update found the clock running
+        private volatile bool windowClosing;      // the main thread is at the join: finish this hour, start no other
+
+        private struct SimulationJoin { }
+        private struct SimulationBegin { }
+
+        /// <summary>Two steps in Unity's player loop: the join first thing in a frame (before input, scripts and
+        /// UI), the start when scripts and UI are done and only rendering and presenting are left.</summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void InstallWindowSteps()
+        {
+            windowOwner = null;
+            var loop = PlayerLoop.GetCurrentPlayerLoop();
+            bool changed = false;
+            for (int i = 0; i < loop.subSystemList.Length; i++)
+            {
+                var phase = loop.subSystemList[i];
+                if (phase.subSystemList == null) continue;
+                if (phase.type == typeof(UnityEngine.PlayerLoop.Initialization) && Array.FindIndex(phase.subSystemList, s => s.type == typeof(SimulationJoin)) < 0)
+                {
+                    phase.subSystemList = Inserted(phase.subSystemList, 0, typeof(SimulationJoin), () => windowOwner?.JoinWindow());
+                    changed = true;
+                }
+                if (phase.type == typeof(PostLateUpdate) && Array.FindIndex(phase.subSystemList, s => s.type == typeof(SimulationBegin)) < 0)
+                {
+                    int render = Array.FindIndex(phase.subSystemList, s => s.type == typeof(PostLateUpdate.FinishFrameRendering));
+                    if (render < 0) render = phase.subSystemList.Length;
+                    phase.subSystemList = Inserted(phase.subSystemList, render, typeof(SimulationBegin), () => windowOwner?.BeginWindow());
+                    changed = true;
+                }
+                loop.subSystemList[i] = phase;
+            }
+            if (changed) PlayerLoop.SetPlayerLoop(loop);
+        }
+
+        private static PlayerLoopSystem[] Inserted(PlayerLoopSystem[] list, int at, Type type, PlayerLoopSystem.UpdateFunction step)
+        {
+            var grown = new PlayerLoopSystem[list.Length + 1];
+            Array.Copy(list, 0, grown, 0, at);
+            grown[at] = new PlayerLoopSystem { type = type, updateDelegate = step };
+            Array.Copy(list, at, grown, at + 1, list.Length - at);
+            return grown;
+        }
+
+        /// <summary>Scripts and UI are done for this frame: the hours start.</summary>
+        private void BeginWindow()
+        {
+            if (threadMode != SimulationThreadMode.Window || !windowDue) return;
+            windowDue = false;
+            if (simulationThread == null) simulationThread = new SimulationThread();
+            if (simulationThread.IsBusy) return;
+            windowClosing = false;
+            if (runWindowTicks == null) runWindowTicks = () => ProcessTimeTicks(pendingDelta, true);
+            simulationThread.Begin(runWindowTicks);
+        }
+
+        /// <summary>A new frame: the simulation finishes the hour it is in and the main thread has the game state
+        /// again, with the hand-offs of those hours run. Does nothing when no hours are out.</summary>
+        private void JoinWindow()
+        {
+            if (simulationThread == null || !simulationThread.IsBusy) return;
+            windowClosing = true;
+            try { simulationThread.Join(); }
+            catch (Exception e) { Debug.LogException(e); }
+            provinceSystem?.SwapBuffers();
+        }
+
         void OnDestroy()
         {
+            JoinWindow();
+            if (windowOwner == this) windowOwner = null;
             simulationThread?.Dispose();
             simulationThread = null;
         }
@@ -147,6 +225,7 @@ namespace Core.Systems
         {
             this.eventBus = eventBus;
             this.provinceSystem = provinceSystem;
+            windowOwner = this;
 
             // Set up calendar (default to StandardCalendar if not provided)
             calendar = customCalendar ?? new StandardCalendar();
@@ -204,7 +283,13 @@ namespace Core.Systems
                 return;
 
             pendingDelta = Time.deltaTime; // read here: Unity's Time is the main thread's
-            if (runPendingTicks == null) runPendingTicks = () => ProcessTimeTicks(pendingDelta);
+            if (threadMode == SimulationThreadMode.Window)
+            {
+                JoinWindow();     // the frame's first step has done it; here for a mode switched mid-frame
+                windowDue = true; // the hours start when this frame's scripts and UI are done (BeginWindow)
+                return;           // buffers are swapped at the join
+            }
+            if (runPendingTicks == null) runPendingTicks = () => ProcessTimeTicks(pendingDelta, false);
             RunSimulation(runPendingTicks);
 
             // Swap double-buffers after all simulation updates complete
@@ -216,7 +301,7 @@ namespace Core.Systems
         /// Process time progression using deterministic fixed-point math
         /// Capped to MAX_TICKS_PER_FRAME to prevent death spiral at high speeds
         /// </summary>
-        private void ProcessTimeTicks(float realDeltaTime)
+        private void ProcessTimeTicks(float realDeltaTime, bool window)
         {
             // Convert real-time to game time (deterministic)
             FixedPoint64 speedMultiplier = GetSpeedMultiplier();
@@ -232,6 +317,15 @@ namespace Core.Systems
                 accumulator -= FixedPoint64.One;
                 AdvanceHour();
                 ticksProcessed++;
+                if (window && windowClosing) break; // the next frame has begun: the hours left wait for the next window
+            }
+
+            // A window that could not run the hours due keeps one frame's worth at most: the clock slows instead of
+            // owing hours it would run in a burst later
+            if (window)
+            {
+                var most = FixedPoint64.FromInt(MAX_TICKS_PER_FRAME);
+                if (accumulator > most) accumulator = most;
             }
         }
 

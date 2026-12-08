@@ -119,6 +119,7 @@ namespace Core
         {
             if (!IsActive || eventQueues.Count == 0)
                 return;
+            Systems.SimulationThread.AssertIdle("events delivered");
 
             eventsProcessedThisFrame = 0;
 

@@ -1,6 +1,6 @@
 # Simulation Thread
 
-**Status:** Stage 0 done for one game (blocking mode, off by default: the audit is clean, and the same days from a late save give the same save inline and on the thread). Stage 1 not started
+**Status:** Stages 0 and 1 built (`TimeManager.ThreadMode`: Inline, the default, Blocking, Window). For one game the audit is clean and the same days from a late save give the same game state in every mode. Stage 2 not started
 
 ## Core Principle
 
@@ -103,6 +103,17 @@ The move is staged so the game keeps running at every step.
    debug bridge), finds every simulation call into main-thread-only APIs (textures, materials, Unity's time and
    random, scene objects), and gains the render time. The first audit found a few dozen such calls, mostly
    "presentation, refresh yourself" calls that become hand-offs.
+
+   As built: two steps in Unity's player loop. The join is the first step of `Initialization`, before input,
+   scripts and UI. The start is in `PostLateUpdate` just before `FinishFrameRendering`, after the scripts'
+   LateUpdate and the UI's update and repaint. At the join the simulation finishes the hour it is in and leaves
+   the hours still due for the next window, so a frame waits for one hour at most and the hours per frame follow
+   what fits beside rendering; hours it could not run are not owed beyond one frame's worth (the clock slows).
+   Main-thread code that runs inside the window (render callbacks, IMGUI repaint, end-of-frame coroutines) must
+   not touch game state: `SimulationThread.AssertIdle` at the command processor and the event bus's delivery
+   catches the two obvious ways in. Measured on a late-game save at the top speed, over eight seconds
+   in the middle of a run: 48 ms a frame with four hours in each (21 fps) became 13 ms with one hour in each
+   (77 fps), at the same 83 game hours per second.
 2. **Published views.** Per-frame readers move to published views one at a time: province controllers and owners,
    units and their counters, battles, the clock and top bar, map modes. Each migrated reader stops needing the
    simulation idle.

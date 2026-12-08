@@ -177,6 +177,7 @@ namespace Core.Commands
         {
             if (disposed)
                 return false;
+            Systems.SimulationThread.AssertIdle("a command submitted");
 
             // Get command type ID for networking (use runtime type, not compile-time)
             Type commandType = command.GetType();
@@ -230,6 +231,7 @@ namespace Core.Commands
                 resultMessage = "CommandProcessor is disposed";
                 return false;
             }
+            Systems.SimulationThread.AssertIdle("a command submitted");
 
             // Get command type ID for networking (use runtime type, not compile-time)
             Type commandType = command.GetType();

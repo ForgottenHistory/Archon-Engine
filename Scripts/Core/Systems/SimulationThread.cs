@@ -18,6 +18,13 @@ namespace Core.Systems
         /// nothing runs at the same time, so the only thing that can differ is a simulation call into an API that
         /// only works on the main thread: it throws, with the call's stack. The mode that finds those calls.</summary>
         Blocking = 1,
+
+        /// <summary>On the simulation thread, while the main thread renders: the hours start when the frame's
+        /// scripts and UI are done and are joined at the start of the next frame, before any game code runs. So
+        /// presentation code still only ever runs while the simulation is idle. At the join the simulation
+        /// finishes the hour it is in and leaves the rest for the next window: a frame waits for one hour at
+        /// most, and when the hours cost more than the frames allow, the game clock slows, not the frames.</summary>
+        Window = 2,
     }
 
     /// <summary>
@@ -95,19 +102,61 @@ namespace Core.Systems
             thread.Start();
         }
 
+        private static volatile bool anyBusy;
+        private volatile bool busy;
+
+        /// <summary>Work handed over with Begin has not been joined yet.</summary>
+        public bool IsBusy => busy;
+
+        /// <summary>A simulation thread is working and the main thread has not joined it: game state is changing
+        /// and must not be read or written from the main thread.</summary>
+        public static bool IsSimulationRunning => anyBusy;
+
+        private static readonly System.Collections.Generic.HashSet<string> reportedOverlaps = new System.Collections.Generic.HashSet<string>();
+
+        /// <summary>Debug check for main-thread code that touches game state: logs an error (once per place) when
+        /// the simulation is running at that moment. Costs a field read when it is not.</summary>
+        public static void AssertIdle(string what)
+        {
+            if (!anyBusy || onSimulationThread) return;
+            lock (reportedOverlaps) { if (!reportedOverlaps.Add(what)) return; }
+            Debug.LogError($"SimulationThread: {what} on the main thread while the simulation runs. Game state is only the main thread's between Join and Begin.");
+        }
+
         /// <summary>Run the work on the simulation thread and wait for it. An exception it throws is thrown here
         /// again, with its stack. Called on the simulation thread itself, the work runs at once.</summary>
         public void Run(Action action)
         {
             if (action == null) return;
             if (onSimulationThread || stopping) { action(); return; }
+            Begin(action);
+            Join();
+        }
 
+        /// <summary>Hand the work to the simulation thread and return at once. Nothing else can be handed over
+        /// until Join; until then game state belongs to the simulation thread.</summary>
+        public void Begin(Action action)
+        {
+            if (action == null) return;
+            if (busy) throw new InvalidOperationException("SimulationThread.Begin: the last work has not been joined");
+            if (stopping) { action(); return; }
             failure = null;
             work = action;
             workDone.Reset();
+            busy = true;
+            anyBusy = true;
             workReady.Set();
+        }
+
+        /// <summary>Wait for the work Begin handed over, then run the hand-offs it posted. An exception the work
+        /// threw is thrown here again, with its stack. Does nothing when no work is out.</summary>
+        public void Join()
+        {
+            if (!busy) return;
             workDone.Wait();
             work = null;
+            busy = false;
+            anyBusy = false;
             RunHandOffs();
 
             var thrown = failure;
