@@ -1,0 +1,139 @@
+# Simulation Thread
+
+**Status:** Draft (design, not built)
+
+## Core Principle
+
+Frame rate must not depend on how much simulation there is: the simulation runs on a thread of its own, and the
+main thread draws what the last finished hour left, without waiting for the next one.
+
+## The Problem
+
+Today the simulation runs inside the frame. The time manager turns real time into game hours, and each frame runs
+the hours due (a few at most), every hourly and daily system included, before Unity renders. So a frame takes the
+simulation's time plus the presentation's:
+
+- In a late-game world war, one game hour costs around 10 ms on a test save with thousands of units, spread over
+  dozens of systems with no single hot spot left.
+- At a fast speed (tens of hours a second) that is most of every second: the frame rate falls to 20-30 although the
+  map, the UI and the GPU need a few milliseconds.
+- Making each system cheaper helps, and has been done (change-driven work, cheaper lookups, scripted triggers
+  answered natively, a path heuristic), but the cost grows with the number of units and the game must not cap
+  them. A baseline that can only be made so cheap still decides the frame rate.
+
+Fewer hours per frame at high speed would hide the cost by changing the game. The rule stays: what an hour
+simulates never depends on the speed. Speed only decides how many hours are run per real second.
+
+## The Solution
+
+One simulation thread runs the hours: everything the hourly and daily ticks do today, in the same order, on one
+thread, so results stay deterministic (lockstep multiplayer, replays, saves). The main thread renders, takes input
+and shows state. The two meet at **hour boundaries**, the only moments the game state is complete and consistent.
+
+### Who owns what
+
+- **Simulation thread:** all game state, between hour boundaries. Systems, the command queue's execution,
+  scripted content, the AI, the session recorder.
+- **Main thread:** Unity objects (textures, meshes, materials, UI), input, the camera, presentation state.
+- **Neither reads the other's mutable state** outside an agreed hand-off.
+
+### Three ways presentation reaches the game state
+
+1. **Published views (every frame).** What presentation reads every frame is published by the simulation at the
+   end of each hour, into a buffer the main thread owns until the next publish: province owners and controllers
+   (the existing double-buffered province snapshot is the model), unit positions and counter contents, battles,
+   the date, top-bar figures. The main thread swaps to the newest complete view at frame start, never a half-done
+   hour. A view is built from what changed that hour, not by copying everything.
+2. **Hand-offs (presentation work the simulation triggers).** Today simulation code marks counters dirty, refreshes
+   a map mode or writes a texture in a synchronous hook. Those become messages posted to the main thread and run
+   there, in order, after the view that caused them is swapped in. The engine's event bus becomes this channel:
+   events emitted during an hour are delivered with that hour's view.
+3. **Pauses (rare, on demand).** Some reads can't be published ahead: a tooltip worked out on hover, a panel that
+   evaluates scripted triggers, a save, the debug bridge. The main thread asks the simulation to stop at the next
+   hour boundary, reads (or runs commands) with the state complete and still, and lets it go. Panels refresh at a
+   human rate, so this happens a few times a second at most, and only while such a panel is open.
+
+### Commands
+
+Player commands are queued by the main thread and executed by the simulation thread at the next hour boundary,
+before that hour runs. This is the lockstep model's order already (multiplayer executes commands at a tick, not
+mid-hour); single player gets the same rule. A command's result is seen in the next published view, a frame or
+two later. A UI that needs an answer at once (validation: may this be done) asks during a pause, or reads
+published state.
+
+### Speed
+
+The time manager on the simulation thread keeps the same fixed-point accumulator: real time in, game hours out,
+at the chosen speed. When it is ahead it sleeps; when the hours cost more than real time allows, the game runs
+slower than the speed asks (as other games of the genre do), and the frame rate does not drop. The frame-count cap
+on hours per frame goes away: frames no longer run hours.
+
+### Determinism
+
+One thread runs all simulation, in the same order as today, so nothing about the results changes. What changes is
+when the main thread sees them: a view is always a whole hour. Parallelism inside the simulation (jobs, Burst) is
+a later, separate step: each system that splits its work must still merge it in a fixed order.
+
+## Migration
+
+The move is staged so the game keeps running at every step.
+
+1. **Window mode.** The simulation runs on its thread during the part of the frame that only renders, and the main
+   thread joins it before any game code runs. Presentation code is unchanged (it only ever runs while the
+   simulation is idle). This proves the thread's plumbing (time manager, commands, events, recorder, Lua, the
+   debug bridge), finds every simulation call into main-thread-only APIs (textures, materials, Unity's time and
+   random, scene objects), and gains the render time. The first audit found a few dozen such calls, mostly
+   "presentation, refresh yourself" calls that become hand-offs.
+2. **Published views.** Per-frame readers move to published views one at a time: province controllers and owners,
+   units and their counters, battles, the clock and top bar, map modes. Each migrated reader stops needing the
+   simulation idle.
+3. **Free running.** Once nothing reads the live state every frame, the join at frame start becomes a pause only
+   when one is asked for. Remaining on-demand readers (tooltips, open panels, saves, the bridge) use pauses.
+4. **Parallel systems.** Separately: systems whose work splits cleanly (supply, combat per battle, path searches,
+   trigger evaluation per country) use jobs with a fixed merge order.
+
+## Anti-Patterns
+
+- **Locks around game state.** Locking each read makes both threads wait on each other and hides the ownership
+  rule; a profile shows waiting instead of work. Hand off whole hours instead.
+- **Copying everything every hour.** A full copy of the game state per hour costs as much as a slow system. Views
+  are built from what changed.
+- **Reading live state "just this once" from presentation.** It works until the simulation runs at the same
+  moment. Every read goes through a view, a hand-off or a pause.
+- **Simulation calling into presentation.** A hook that redraws a texture inside the hour ties the hour to the main
+  thread. Post it.
+- **Changing the hour to make it fit.** Fewer AI passes or coarser rules at high speed make speed change the game.
+
+## Trade-offs
+
+**Benefits**
+- Frame rate follows the presentation's cost; a huge war slows the game clock, not the frames.
+- One simulation core is used fully; the main thread is free for a richer map.
+- The ownership rule (simulation state vs presentation state) becomes explicit and checkable.
+
+**Costs**
+- Presentation lags the simulation by up to a frame (it shows the last whole hour).
+- Commands take effect at the next hour boundary instead of at once.
+- Every per-frame reader needs a published view, and every simulation-to-presentation call a hand-off: work in
+  each system that has them.
+- Bugs of the new kind (a read outside the rule) are timing-dependent; the window mode and debug checks (the
+  simulation thread asserting it is not on the main thread, views asserting they are read on it) are what keep
+  them findable.
+
+## Summary
+
+1. The simulation runs whole hours on its own thread, in today's order: results don't change.
+2. The main thread draws the last published hour and never waits for the next one.
+3. Presentation reads game state through published views (per frame), hand-offs (simulation-triggered) or pauses
+   (on demand); nothing else.
+4. Commands execute at hour boundaries on the simulation thread.
+5. Speed sets the hours per second; when the hours cost more, the clock slows, not the frames.
+6. Migrate in stages: window mode, published views, free running, then jobs inside systems.
+
+## Related Patterns
+
+- Time system: the accumulator, layered tick frequencies.
+- Double-buffered province snapshot: the first published view.
+- Event bus: frame-coherent batching, becomes the hand-off channel.
+- Command system and multiplayer lockstep: commands at tick boundaries.
+- Performance architecture: change-driven work, which keeps views cheap to build.

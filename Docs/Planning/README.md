@@ -35,6 +35,11 @@ This folder contains design documents for **unimplemented features**. These docu
 **Complexity:** ~650 lines
 **Notes:** Leverages command pattern for efficient saves. Command system exists but save/load implementation doesn't.
 
+### simulation-thread.md
+**Status:** ❌ Not Implemented
+**Description:** The simulation on its own thread: whole hours handed to the main thread as published views, hand-offs and pauses, commands at hour boundaries
+**Notes:** Staged migration: window mode, published views, free running, then jobs inside systems.
+
 ### error-recovery-design.md
 **Status:** ❌ Not Implemented
 **Description:** Comprehensive error handling and recovery system
