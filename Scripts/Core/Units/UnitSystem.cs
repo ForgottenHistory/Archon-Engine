@@ -623,6 +623,12 @@ namespace Core.Units
             // Clear ID tracking
             availableIDs.Clear();
 
+            // Empty every slot: a unit is alive while its slot's unitCount > 0, and a load writes only the units the
+            // save holds, so a slot it leaves alone kept the unit the game before the load had there (a 1942 save
+            // loaded over a 1936 game kept 476 of its divisions, standing where they started)
+            if (units.IsCreated)
+                for (int i = 0; i < units.Length; i++) units[i] = default;
+
             // Reset counter
             unitCount = 0;
         }
