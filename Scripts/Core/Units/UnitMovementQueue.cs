@@ -93,6 +93,12 @@ namespace Core.Units
         /// </summary>
         public event System.Action<ushort, ushort, ushort> Arrived;
 
+        /// <summary>
+        /// A unit's movement was cancelled (it stays where it is): unit, origin, destination. Called at once, inside
+        /// CancelMovement; UnitMovementCancelledEvent is the queued one, for presentation.
+        /// </summary>
+        public event System.Action<ushort, ushort, ushort> Cancelled;
+
         /// <summary>True when the unit has reached its destination but is held at the origin by ArrivalBlocker.</summary>
         public bool IsBlocked(ushort unitID) => blockedUnits.Contains(unitID);
 
@@ -229,6 +235,7 @@ namespace Core.Units
             }
 
             if (LogMoves) ArchonLogger.Log($"[UnitMovementQueue] Cancelled movement for unit {unitID}", "core_simulation");
+            Cancelled?.Invoke(unitID, movementState.originProvinceID, movementState.destinationProvinceID);
 
             // Emit event
             if (eventBus != null)

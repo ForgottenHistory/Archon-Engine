@@ -42,6 +42,19 @@ namespace Core.Units
         /// </summary>
         public event System.Action<ushort, ushort, ushort> OwnerChanged;
 
+        /// <summary>
+        /// A unit was created: unit, province, country. Called at once, inside CreateUnit and CreateUnitWithStats
+        /// (not while a save loads); UnitCreatedEvent is the queued one, for presentation.
+        /// </summary>
+        public event System.Action<ushort, ushort, ushort> Created;
+
+        /// <summary>
+        /// A unit changed province: unit, old province, new province. Called at once, inside MoveUnit, for every
+        /// change of place (a march's step and a direct move alike); UnitMovedEvent is the queued one, for
+        /// presentation.
+        /// </summary>
+        public event System.Action<ushort, ushort, ushort> Moved;
+
         // === Hot Data (Fast Access) ===
 
         private NativeArray<UnitState> units;
@@ -145,6 +158,8 @@ namespace Core.Units
             provinceUnits.Add(provinceID, unitID);
             countryUnits.Add(countryID, unitID);
 
+            Created?.Invoke(unitID, provinceID, countryID);
+
             // Emit event
             if (eventBus != null)
             {
@@ -178,7 +193,8 @@ namespace Core.Units
             provinceUnits.Add(provinceID, unitID);
             countryUnits.Add(countryID, unitID);
 
-            // Don't emit event (used for loading saves)
+            // No queued event (used for loading saves too); the synchronous hook still runs
+            Created?.Invoke(unitID, provinceID, countryID);
 
             return unitID;
         }
@@ -381,6 +397,8 @@ namespace Core.Units
             {
                 coldData.ProvincesMarched++;
             }
+
+            Moved?.Invoke(unitID, oldProvinceID, newProvinceID);
 
             // Emit event
             if (eventBus != null)
