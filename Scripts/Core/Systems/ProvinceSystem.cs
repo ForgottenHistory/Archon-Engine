@@ -15,7 +15,7 @@ namespace Core.Systems
     public struct NativeProvinceData
     {
         [ReadOnly] public NativeArray<ProvinceState> provinceStates;
-        [ReadOnly] public NativeHashMap<ushort, int> idToIndex;
+        [ReadOnly] public ProvinceIndexMap idToIndex;
         [ReadOnly] public NativeList<ushort> activeProvinceIds;
         public int provinceCount;
 
@@ -63,7 +63,7 @@ namespace Core.Systems
         private GameStateSnapshot snapshot;
 
         // Native arrays (owned by this class, passed to components)
-        private NativeHashMap<ushort, int> idToIndex;
+        private ProvinceIndexMap idToIndex;
         private NativeList<ushort> activeProvinceIds;
 
         // State
@@ -111,7 +111,7 @@ namespace Core.Systems
             snapshot.Initialize(initialCapacity);
 
             // Allocate native arrays with initial capacity
-            idToIndex = new NativeHashMap<ushort, int>(initialCapacity, Allocator.Persistent);
+            idToIndex = new ProvinceIndexMap(Allocator.Persistent);
             activeProvinceIds = new NativeList<ushort>(initialCapacity, Allocator.Persistent);
 
             historyDatabase = new ProvinceHistoryDatabase();

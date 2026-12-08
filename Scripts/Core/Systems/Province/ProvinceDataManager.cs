@@ -15,7 +15,7 @@ namespace Core.Systems.Province
     public class ProvinceDataManager
     {
         private GameStateSnapshot snapshot;
-        private NativeHashMap<ushort, int> idToIndex;
+        private ProvinceIndexMap idToIndex;
         private NativeList<ushort> activeProvinceIds;
         private EventBus eventBus;
 
@@ -55,7 +55,7 @@ namespace Core.Systems.Province
         public int DirtyCount => dirtyIndices.IsCreated ? dirtyIndices.Count : 0;
 
         public ProvinceDataManager(GameStateSnapshot snapshot,
-                                   NativeHashMap<ushort, int> idToIndex,
+                                   ProvinceIndexMap idToIndex,
                                    NativeList<ushort> activeProvinceIds,
                                    EventBus eventBus)
         {
