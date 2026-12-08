@@ -213,6 +213,16 @@ This document lists all implemented features in the Archon Engine organized by c
 - **Tools~/recording** - Python helpers to load and filter recordings (`rec.py`, `rows.py`)
 - See `Docs/Engine/session-recording.md`
 
+## Simulation Thread
+
+- **SimulationThread** - The hours on a thread of their own, in the same order (deterministic); `TimeManager.ThreadMode`: Inline (default), Blocking, Window (hours run while the main thread renders), Free (frames don't wait for the hours)
+- **SimulationThread.PostToMain** - Hand-off of presentation work the simulation triggers, run on the main thread in order at the join
+- **TempMemory.Allocator** - Scratch native memory that works on the simulation thread (rewindable) and on the main thread (`Allocator.Temp`)
+- **IsStateAvailable / TimeManager.SyncWanted / JoinNow** - Free mode: per-frame readers skip frames without game state; frames with input the game acts on wait for the hour
+- **CheckRead / AssertIdle** - Debug checks for main-thread access to game state while the simulation runs
+- **Tools~/thread-audit** - Static call-graph audit: every main-thread-only Unity call the hour tick can reach, with its call chain
+- See `Docs/Engine/simulation-thread.md`
+
 ## Save/Load System
 
 - **SaveManager** - Orchestrates save/load across all systems with layer separation via callbacks

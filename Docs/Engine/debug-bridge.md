@@ -54,6 +54,7 @@ when the file is written. A request still unanswered after `DebugBridge.Timeout`
 | `ping` | answers `pong` |
 | `time` | date, tick, speed, paused or running |
 | `pause`, `speed N` | the TimeManager's pause and speed (0 pauses) |
+| `simthread [inline\|blocking\|window\|free]` | where the hours run (`TimeManager.ThreadMode`), or sets it |
 | `advance N [hours]` | runs N days (or hours) at `DebugBridge.AdvanceSpeed`, then pauses; answers with the new date |
 | `log [N] [all\|warnings\|errors]` | the last N log lines (default: 30 warnings and errors), exceptions with the top of their stack |
 | `screenshot [path]` | the game view to a PNG (default `Temp/bridge_screenshot.png`), answers with the path |
