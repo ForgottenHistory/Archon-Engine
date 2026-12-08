@@ -37,3 +37,8 @@ and the same days give the same save as inline. The reference is `Docs/Engine/si
 - **The thread does not raise game speed.** Parallel work inside systems does, and little of it splits cleanly:
   shared lazy caches and scratch buffers, a pathfinder that is not thread-safe, AI work already staggered by
   country.
+- **Rare paths find the Allocator.Temp the audit can't.** Years into a run, a focus reward renamed a province and
+  the name lookup (`LocalizationManager.Get`) hashed its key through an `Allocator.Temp` array on the simulation
+  thread. Localization now hashes keys without allocating and takes its scratch buffers from `TempMemory`;
+  `thread-audit` lists Unity main-thread APIs, not allocators, so a grep for `Allocator.Temp` in code the hours
+  reach is the check.

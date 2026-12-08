@@ -141,15 +141,14 @@ namespace Core.Localization
             FallbackChain fallbackChain,
             FixedString64Bytes key)
         {
-            // Convert key to hash using same method as parser
-            var keyBytes = new NativeArray<byte>(key.Length, Allocator.Temp);
+            // FNV-1a over the key's bytes, as the parser hashes: no allocation, so any thread
+            // (the simulation thread included) can look up
+            uint keyHash = 2166136261;
             for (int i = 0; i < key.Length; i++)
             {
-                keyBytes[i] = (byte)key[i];
+                keyHash ^= key[i];
+                keyHash *= 16777619;
             }
-
-            uint keyHash = ComputeHash(keyBytes);
-            keyBytes.Dispose();
 
             return ResolveWithFallback(multiLangResult, fallbackChain, keyHash);
         }

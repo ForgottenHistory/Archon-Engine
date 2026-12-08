@@ -431,32 +431,31 @@ namespace Core.Localization
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static uint HashString(FixedString64Bytes str, bool caseSensitive)
         {
-            var bytes = new NativeArray<byte>(str.Length, Allocator.Temp);
+            // FNV-1a, as ComputeHash, without an allocation (any thread)
+            uint hash = 2166136261;
             for (int i = 0; i < str.Length; i++)
             {
-                byte b = (byte)str[i];
+                byte b = str[i];
                 if (!caseSensitive && b >= 'A' && b <= 'Z')
                     b = (byte)(b + 32); // Convert to lowercase
-                bytes[i] = b;
+                hash ^= b;
+                hash *= 16777619;
             }
-            uint hash = ComputeHash(bytes);
-            bytes.Dispose();
             return hash;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static uint HashString128(FixedString128Bytes str, bool caseSensitive)
         {
-            var bytes = new NativeArray<byte>(str.Length, Allocator.Temp);
+            uint hash = 2166136261;
             for (int i = 0; i < str.Length; i++)
             {
-                byte b = (byte)str[i];
+                byte b = str[i];
                 if (!caseSensitive && b >= 'A' && b <= 'Z')
                     b = (byte)(b + 32); // Convert to lowercase
-                bytes[i] = b;
+                hash ^= b;
+                hash *= 16777619;
             }
-            uint hash = ComputeHash(bytes);
-            bytes.Dispose();
             return hash;
         }
 

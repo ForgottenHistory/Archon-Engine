@@ -115,8 +115,8 @@ namespace Core.Localization
                 return result;
 
             // Convert to byte array for processing
-            var workingBuffer = new NativeArray<byte>(1024, Allocator.Temp);
-            var outputBuffer = new NativeArray<byte>(1024, Allocator.Temp);
+            var workingBuffer = Core.Systems.TempMemory.Array<byte>(1024);
+            var outputBuffer = Core.Systems.TempMemory.Array<byte>(1024);
 
             try
             {
@@ -423,13 +423,13 @@ namespace Core.Localization
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static uint HashString(FixedString64Bytes str)
         {
-            var bytes = new NativeArray<byte>(str.Length, Allocator.Temp);
+            // FNV-1a, as ComputeHash, without an allocation (any thread)
+            uint hash = 2166136261;
             for (int i = 0; i < str.Length; i++)
             {
-                bytes[i] = (byte)str[i];
+                hash ^= str[i];
+                hash *= 16777619;
             }
-            uint hash = ComputeHash(bytes);
-            bytes.Dispose();
             return hash;
         }
 

@@ -256,18 +256,15 @@ namespace Core.Localization
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static bool TryGetLocalizedString(YAMLParseResult parseResult, FixedString64Bytes key, out FixedString512Bytes value)
         {
-            // Convert FixedString to byte array for hashing
-            var keyBytes = new NativeArray<byte>(key.Length, Allocator.Temp);
+            // FNV-1a over the key's bytes, as ComputeHash: no allocation, so any thread can look up
+            uint keyHash = 2166136261;
             for (int i = 0; i < key.Length; i++)
             {
-                keyBytes[i] = (byte)key[i];
+                keyHash ^= key[i];
+                keyHash *= 16777619;
             }
 
-            uint keyHash = ComputeHash(keyBytes);
-            bool result = parseResult.LocalizationEntries.TryGetValue(keyHash, out value);
-
-            keyBytes.Dispose();
-            return result;
+            return parseResult.LocalizationEntries.TryGetValue(keyHash, out value);
         }
 
         /// <summary>

@@ -99,9 +99,9 @@ namespace Core.Localization
             try
             {
                 // Convert to working buffer
-                var workingBuffer = new NativeArray<byte>(input.Length, Allocator.Temp);
-                var plainTextBuffer = new NativeArray<byte>(input.Length, Allocator.Temp);
-                var richTextBuffer = new NativeArray<byte>(input.Length * 2, Allocator.Temp); // Extra space for markup
+                var workingBuffer = Core.Systems.TempMemory.Array<byte>(input.Length);
+                var plainTextBuffer = Core.Systems.TempMemory.Array<byte>(input.Length);
+                var richTextBuffer = Core.Systems.TempMemory.Array<byte>(input.Length * 2); // Extra space for markup
 
                 int workingLength = CopyStringToBuffer(input, workingBuffer);
 
@@ -134,7 +134,7 @@ namespace Core.Localization
         /// </summary>
         public static FixedString512Bytes ToUnityRichText(FixedString512Bytes input)
         {
-            var result = ParseMarkup(input, Allocator.Temp);
+            var result = ParseMarkup(input, Core.Systems.TempMemory.Allocator);
             try
             {
                 return result.IsSuccess ? result.UnityRichText : input;
@@ -150,7 +150,7 @@ namespace Core.Localization
         /// </summary>
         public static FixedString512Bytes ToPlainText(FixedString512Bytes input)
         {
-            var result = ParseMarkup(input, Allocator.Temp);
+            var result = ParseMarkup(input, Core.Systems.TempMemory.Allocator);
             try
             {
                 return result.IsSuccess ? result.PlainText : input;
