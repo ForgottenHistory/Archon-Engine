@@ -126,7 +126,8 @@ This document lists all implemented features in the Archon Engine organized by c
 - **GetNeighbors** - O(1) neighbor lookup with sparse storage
 - **FindPath** - A* algorithm with ~0.1ms typical performance on 13k provinces
 - **IMovementCostCalculator** - Interface for custom movement cost calculation with PathContext; a cost of `FixedPoint64.MaxValue` forbids that one step (rules about the step, not the province: boarding a ship only at a port)
-- **PathOptions** - Configurable pathfinding: forbidden provinces, avoid provinces, max path length
+- **LandmarkHeuristic** - A* heuristic by landmarks (ALT) for any province graph: exact costs to and from a few far-apart provinces on a relaxed graph; consistent, so paths stay the cheapest while searches look at a fraction of the provinces
+- **PathOptions** - Configurable pathfinding: forbidden provinces (two sets, neither copied), avoid provinces, max path length, the goal always open
 - **PathResult** - Structured result with PathStatus enum (Success, NoPath, StartInvalid, etc.)
 - **PathCache** - LRU cache with automatic invalidation on ownership changes
 - **FindPathWithOptions** - Advanced pathfinding with full configuration

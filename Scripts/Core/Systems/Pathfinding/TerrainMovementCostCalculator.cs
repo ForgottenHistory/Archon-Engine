@@ -96,7 +96,7 @@ namespace Core.Systems
         /// Returns zero (Dijkstra) - safe but not optimal.
         /// GAME layer can provide distance-based heuristics if coordinates available.
         /// </summary>
-        public FixedPoint64 GetHeuristic(ushort fromProvinceId, ushort goalProvinceId)
+        public FixedPoint64 GetHeuristic(ushort fromProvinceId, ushort goalProvinceId, PathContext context)
         {
             return FixedPoint64.Zero;
         }

@@ -34,10 +34,11 @@ namespace Core.Systems
         /// <summary>
         /// Get heuristic estimate from province to goal (for A*).
         /// Must be admissible (never overestimate actual cost).
-        /// Default: return FixedPoint64.One (safe but slow).
-        /// Better: return distance-based estimate if coordinates available.
+        /// Zero is always safe (Dijkstra: slow). A distance-based estimate needs coordinates and a cost per distance
+        /// no step undercuts; LandmarkHeuristic needs neither. The context is the search's: a heuristic may differ by
+        /// kind of movement (PathContextFlags).
         /// </summary>
-        FixedPoint64 GetHeuristic(ushort fromProvinceId, ushort goalProvinceId);
+        FixedPoint64 GetHeuristic(ushort fromProvinceId, ushort goalProvinceId, PathContext context);
     }
 
     /// <summary>
@@ -106,7 +107,7 @@ namespace Core.Systems
             return true;
         }
 
-        public FixedPoint64 GetHeuristic(ushort fromProvinceId, ushort goalProvinceId)
+        public FixedPoint64 GetHeuristic(ushort fromProvinceId, ushort goalProvinceId, PathContext context)
         {
             // No heuristic - Dijkstra's algorithm (safe but slower)
             return FixedPoint64.Zero;

@@ -367,7 +367,7 @@ namespace Core.Systems
             mSeen[start] = stamp;
             mG[start] = 0;
             mParent[start] = 0; // province 0 is never valid: marks the start for ReconstructPathManaged
-            HeapPush(costCalculator.GetHeuristic(start, goal).RawValue, start);
+            HeapPush(costCalculator.GetHeuristic(start, goal, context).RawValue, start);
 
             int maxIterations = MAX_PATH_LENGTH * 100; // Safety limit
             int iterations = 0;
@@ -423,7 +423,7 @@ namespace Core.Systems
                         mSeen[neighbor] = stamp;
                         mG[neighbor] = tentativeG;
                         mParent[neighbor] = current;
-                        HeapPush(tentativeG + costCalculator.GetHeuristic(neighbor, goal).RawValue, neighbor);
+                        HeapPush(tentativeG + costCalculator.GetHeuristic(neighbor, goal, context).RawValue, neighbor);
                     }
                 }
             }

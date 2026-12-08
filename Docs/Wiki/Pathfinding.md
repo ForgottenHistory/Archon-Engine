@@ -69,10 +69,31 @@ public interface IMovementCostCalculator
     // Whether province can be traversed at all
     bool CanTraverse(ushort provinceId, PathContext context);
 
-    // A* heuristic estimate (must not overestimate)
-    FixedPoint64 GetHeuristic(ushort from, ushort goal);
+    // A* heuristic estimate (must not overestimate); the context is the search's (a heuristic per kind of movement)
+    FixedPoint64 GetHeuristic(ushort from, ushort goal, PathContext context);
 }
 ```
+
+### Landmark heuristic
+
+A zero heuristic makes A* a Dijkstra search that spreads in every direction. A straight-line one needs a cost per
+distance that no step undercuts, and on a real map one long, cheap step (a huge province, a sea lane, a railway)
+makes that bound near zero. `LandmarkHeuristic` needs no geometry: give it the compact graph
+(`AdjacencySystem.GetCompactGraph`), the cheapest each step can ever cost and the provinces any unit may ever enter,
+and it picks landmarks far apart and stores exact costs to and from them. Its estimate is consistent, so paths stay
+the cheapest; searches look at far fewer provinces.
+
+```csharp
+LandmarkHeuristic heuristic = LandmarkHeuristic.Build(offsets, neighbors,
+    (from, to) => cheapestStepCost(from, to).RawValue,   // long.MaxValue: never passable
+    province => !IsImpassable(province));
+
+public FixedPoint64 GetHeuristic(ushort from, ushort goal, PathContext context) => heuristic.Estimate(from, goal);
+```
+
+The bound must hold through everything that changes: borders, wars and access only forbid steps, so they are
+fine; anything that can make a step cheaper than its bound (a faster kind of movement) needs a heuristic of its
+own, or a new build. Integer arithmetic only, so every client gets the same paths.
 
 ### Default Calculators
 
@@ -117,10 +138,10 @@ public class LandUnitCostCalculator : IMovementCostCalculator
         return !terrainCalc.IsProvinceWater(provinceId);
     }
 
-    public FixedPoint64 GetHeuristic(ushort from, ushort goal)
+    public FixedPoint64 GetHeuristic(ushort from, ushort goal, PathContext context)
     {
-        // Distance-based estimate if coordinates available
-        return FixedPoint64.Zero; // Safe default
+        // Zero is safe (Dijkstra); a LandmarkHeuristic's Estimate is fast and still exact
+        return FixedPoint64.Zero;
     }
 }
 ```

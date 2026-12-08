@@ -42,9 +42,9 @@ namespace StarterKit
         /// <summary>
         /// Heuristic for A* - delegate to terrain calculator.
         /// </summary>
-        public FixedPoint64 GetHeuristic(ushort fromProvinceId, ushort goalProvinceId)
+        public FixedPoint64 GetHeuristic(ushort fromProvinceId, ushort goalProvinceId, PathContext context)
         {
-            return terrainCalculator.GetHeuristic(fromProvinceId, goalProvinceId);
+            return terrainCalculator.GetHeuristic(fromProvinceId, goalProvinceId, context);
         }
     }
 }
