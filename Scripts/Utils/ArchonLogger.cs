@@ -37,7 +37,7 @@ public static class ArchonLogger
     {
         if (Level < LogLevel.Debug) return;
         if (logToConsole) Debug.Log(message);
-        if (logToFile && !FileLogger.IsQuitting && Application.isPlaying)
+        if (logToFile && !FileLogger.IsQuitting && FileLogger.IsPlaying)
         {
             var logger = FileLogger.Instance;
             if (logger != null) logger.WriteLogDirect(message, system, LogType.Log);
@@ -54,7 +54,7 @@ public static class ArchonLogger
         if (Level < LogLevel.Info) return;
         // Direct approach - call both systems explicitly
         if (logToConsole) Debug.Log(message);
-        if (logToFile && !FileLogger.IsQuitting && Application.isPlaying)
+        if (logToFile && !FileLogger.IsQuitting && FileLogger.IsPlaying)
         {
             var logger = FileLogger.Instance;
             if (logger != null) logger.WriteLogDirect(message, system, LogType.Log);
@@ -70,7 +70,7 @@ public static class ArchonLogger
     {
         if (Level < LogLevel.Warnings) return;
         if (logToConsole) Debug.LogWarning(message);
-        if (logToFile && !FileLogger.IsQuitting && Application.isPlaying)
+        if (logToFile && !FileLogger.IsQuitting && FileLogger.IsPlaying)
         {
             var logger = FileLogger.Instance;
             if (logger != null) logger.WriteLogDirect(message, system, LogType.Warning);
@@ -86,7 +86,7 @@ public static class ArchonLogger
     {
         if (Level < LogLevel.Errors) return;
         if (logToConsole) Debug.LogError(message);
-        if (logToFile && !FileLogger.IsQuitting && Application.isPlaying)
+        if (logToFile && !FileLogger.IsQuitting && FileLogger.IsPlaying)
         {
             var logger = FileLogger.Instance;
             if (logger != null) logger.WriteLogDirect(message, system, LogType.Error);

@@ -153,10 +153,10 @@ namespace Core.Data.SparseData
             // Count values first
             int count = data.CountValuesForKey(key);
             if (count == 0)
-                return new NativeArray<TValue>(0, allocator);
+                return Unity.Collections.CollectionHelper.CreateNativeArray<TValue>(0, allocator);
 
             // Allocate result array
-            var result = new NativeArray<TValue>(count, allocator);
+            var result = Unity.Collections.CollectionHelper.CreateNativeArray<TValue>(count, allocator);
             int index = 0;
 
             // Collect all values
@@ -324,7 +324,7 @@ namespace Core.Data.SparseData
             ValidateInitialized();
             resultBuffer.Clear();
 
-            var keys = data.GetKeyArray(Allocator.Temp);
+            var keys = data.GetKeyArray(Core.Systems.TempMemory.Allocator);
             for (int i = 0; i < keys.Length; i++)
             {
                 resultBuffer.Add(keys[i]);

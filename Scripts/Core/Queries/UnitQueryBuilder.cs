@@ -177,7 +177,7 @@ namespace Core.Queries
         /// </summary>
         public int Count()
         {
-            using var results = Execute(Allocator.Temp);
+            using var results = Execute(Core.Systems.TempMemory.Allocator);
             return results.Length;
         }
 
@@ -271,7 +271,7 @@ namespace Core.Queries
         public int TotalTroops()
         {
             int total = 0;
-            using var units = Execute(Allocator.Temp);
+            using var units = Execute(Core.Systems.TempMemory.Allocator);
 
             for (int i = 0; i < units.Length; i++)
             {

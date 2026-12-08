@@ -257,10 +257,10 @@ namespace Core.Systems
         {
             if (!adjacencies.TryGetValue(provinceId, out HashSet<ushort> neighbors))
             {
-                return new NativeArray<ushort>(0, allocator);
+                return Unity.Collections.CollectionHelper.CreateNativeArray<ushort>(0, allocator);
             }
 
-            NativeArray<ushort> result = new NativeArray<ushort>(neighbors.Count, allocator);
+            NativeArray<ushort> result = Unity.Collections.CollectionHelper.CreateNativeArray<ushort>(neighbors.Count, allocator);
             int index = 0;
             foreach (ushort neighbor in neighbors)
             {

@@ -51,7 +51,7 @@ namespace Engine
         {
             get
             {
-                if (instance == null)
+                if (instance == null && Core.Systems.SimulationThread.IsMainThread) // objects can only be searched there
                 {
                     instance = FindAnyObjectByType<ArchonEngine>();
                 }

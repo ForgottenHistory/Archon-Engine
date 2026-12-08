@@ -45,10 +45,11 @@ namespace Map.Rendering.Labels
         public static event System.Action<ushort> Changed;
         public static event System.Action<ushort> RegionChanged;
 
-        public static void Invalidate(ushort country) => Changed?.Invoke(country);
+        // Raised on the main thread (the renderer listens): simulation code calls these from inside an hour
+        public static void Invalidate(ushort country) => global::Core.Systems.SimulationThread.PostToMain(() => Changed?.Invoke(country));
 
         /// <summary>A region's text changed (IMapRegionLabelSource.GetRegionText gives the new one).</summary>
-        public static void InvalidateRegion(ushort region) => RegionChanged?.Invoke(region);
+        public static void InvalidateRegion(ushort region) => global::Core.Systems.SimulationThread.PostToMain(() => RegionChanged?.Invoke(region));
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset()

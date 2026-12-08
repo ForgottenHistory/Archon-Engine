@@ -248,7 +248,7 @@ namespace Core.Systems.Country
         /// </summary>
         public NativeArray<ushort> GetAllCountryIds(Allocator allocator = Allocator.TempJob)
         {
-            var result = new NativeArray<ushort>(countryCount, allocator);
+            var result = Unity.Collections.CollectionHelper.CreateNativeArray<ushort>(countryCount, allocator);
             for (int i = 0; i < countryCount; i++)
             {
                 result[i] = (ushort)i;

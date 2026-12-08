@@ -137,7 +137,7 @@ namespace Core.Queries
             EnsureBorderingCountriesCalculated();
 
             // Single pass through all countries
-            using var allCountries = countrySystem.GetAllCountryIds(Allocator.Temp);
+            using var allCountries = countrySystem.GetAllCountryIds(Core.Systems.TempMemory.Allocator);
 
             for (int i = 0; i < allCountries.Length; i++)
             {
@@ -161,7 +161,7 @@ namespace Core.Queries
         /// </summary>
         public int Count()
         {
-            using var results = Execute(Allocator.Temp);
+            using var results = Execute(Core.Systems.TempMemory.Allocator);
             return results.Length;
         }
 
@@ -172,7 +172,7 @@ namespace Core.Queries
         {
             EnsureBorderingCountriesCalculated();
 
-            using var allCountries = countrySystem.GetAllCountryIds(Allocator.Temp);
+            using var allCountries = countrySystem.GetAllCountryIds(Core.Systems.TempMemory.Allocator);
 
             for (int i = 0; i < allCountries.Length; i++)
             {
@@ -195,7 +195,7 @@ namespace Core.Queries
         {
             EnsureBorderingCountriesCalculated();
 
-            using var allCountries = countrySystem.GetAllCountryIds(Allocator.Temp);
+            using var allCountries = countrySystem.GetAllCountryIds(Core.Systems.TempMemory.Allocator);
 
             for (int i = 0; i < allCountries.Length; i++)
             {
@@ -227,7 +227,7 @@ namespace Core.Queries
             // Province count filters (require ProvinceSystem)
             if ((filterMinProvinces.HasValue || filterMaxProvinces.HasValue || filterHasProvinces.HasValue) && provinceSystem != null)
             {
-                using var provinces = provinceSystem.GetCountryProvinces(countryId, Allocator.Temp);
+                using var provinces = provinceSystem.GetCountryProvinces(countryId, Core.Systems.TempMemory.Allocator);
                 int provinceCount = provinces.Length;
 
                 if (filterHasProvinces.HasValue)
@@ -265,15 +265,15 @@ namespace Core.Queries
                 return;
             }
 
-            borderingCountriesSet = new NativeHashSet<ushort>(32, Allocator.Temp);
+            borderingCountriesSet = new NativeHashSet<ushort>(32, Core.Systems.TempMemory.Allocator);
             ushort targetCountryId = filterBorderingCountry.Value;
 
             // Get all provinces of target country
-            using var targetProvinces = provinceSystem.GetCountryProvinces(targetCountryId, Allocator.Temp);
+            using var targetProvinces = provinceSystem.GetCountryProvinces(targetCountryId, Core.Systems.TempMemory.Allocator);
 
             for (int i = 0; i < targetProvinces.Length; i++)
             {
-                using var neighbors = adjacencySystem.GetNeighbors(targetProvinces[i], Allocator.Temp);
+                using var neighbors = adjacencySystem.GetNeighbors(targetProvinces[i], Core.Systems.TempMemory.Allocator);
 
                 for (int j = 0; j < neighbors.Length; j++)
                 {

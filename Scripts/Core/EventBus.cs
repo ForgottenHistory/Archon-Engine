@@ -20,6 +20,9 @@ namespace Core
         // Type-specific event queues - uses IEventQueue interface for polymorphism without boxing
         private readonly Dictionary<Type, IEventQueue> eventQueues;
 
+        // Real seconds since the bus was made, for event time stamps: readable on any thread (Unity's Time is not)
+        private readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+
         // Performance monitoring
         private int eventsProcessedThisFrame;
         private int totalEventsProcessed;
@@ -91,7 +94,7 @@ namespace Core
             var eventType = typeof(T);
 
             // Set timestamp
-            gameEvent.TimeStamp = Time.time;
+            gameEvent.TimeStamp = (float)clock.Elapsed.TotalSeconds;
 
             // Get or create type-specific queue
             if (!eventQueues.TryGetValue(eventType, out var queue))
@@ -304,7 +307,7 @@ namespace Core
     public interface IGameEvent
     {
         /// <summary>
-        /// Timestamp when the event was emitted (set automatically by EventBus).
+        /// When the event was emitted, in real seconds since the EventBus was created (set automatically by EventBus).
         /// </summary>
         float TimeStamp { get; set; }
     }

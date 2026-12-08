@@ -1,6 +1,6 @@
 # Simulation Thread
 
-**Status:** Draft (design, not built)
+**Status:** Stage 0 done for one game (blocking mode, off by default: the audit is clean, and the same days from a late save give the same save inline and on the thread). Stage 1 not started
 
 ## Core Principle
 
@@ -53,6 +53,14 @@ and shows state. The two meet at **hour boundaries**, the only moments the game 
    hour boundary, reads (or runs commands) with the state complete and still, and lets it go. Panels refresh at a
    human rate, so this happens a few times a second at most, and only while such a panel is open.
 
+### Presentation is immediate, the simulation may be an hour late
+
+What the player does shows at once: a drawn plan's line, a selection, a pressed button's state, an opened
+window. None of that waits for the simulation. What the simulation makes of it (units marching to the plan) may
+follow at the next hour boundary. So the drawing side owns what it draws and updates it in the frame of the
+input, from the player's intent, and the command carries the same intent to the simulation; the UI never draws
+by waiting for a command's result to come back in a view.
+
 ### Commands
 
 Player commands are queued by the main thread and executed by the simulation thread at the next hour boundary,
@@ -78,6 +86,17 @@ a later, separate step: each system that splits its work must still merge it in 
 
 The move is staged so the game keeps running at every step.
 
+0. **Blocking mode.** The hours run on the simulation thread while the main thread waits for it
+   (`TimeManager.ThreadMode`, the debug bridge's `simthread`). Nothing runs at the same time and nothing is gained;
+   a simulation call into a main-thread-only API throws with its stack, so the audit is a list of exceptions
+   rather than a reading of the code. Window mode starts once a long run in this mode is clean.
+   Running only finds the calls on paths that happen to run, one at a time, so the list comes from the thread
+   audit (`Tools~/thread-audit`): it reads the compiled assemblies, walks every call reachable from the time
+   manager's hour (events and lambdas included) and reports each one that ends in a Unity call not marked thread
+   safe, with the chain leading to it. A finding is fixed by posting the presentation call
+   (`SimulationThread.PostToMain`, the first form of the hand-off channel: run on the main thread after the
+   frame's hours, at once when the simulation is inside the frame) or by taking the Unity call out of the
+   simulation's path. An event only presentation listens to is raised through it.
 1. **Window mode.** The simulation runs on its thread during the part of the frame that only renders, and the main
    thread joins it before any game code runs. Presentation code is unchanged (it only ever runs while the
    simulation is idle). This proves the thread's plumbing (time manager, commands, events, recorder, Lua, the
@@ -91,6 +110,45 @@ The move is staged so the game keeps running at every step.
    when one is asked for. Remaining on-demand readers (tooltips, open panels, saves, the bridge) use pauses.
 4. **Parallel systems.** Separately: systems whose work splits cleanly (supply, combat per battle, path searches,
    trigger evaluation per country) use jobs with a fixed merge order.
+
+## Checked Before Building
+
+Measured in the editor on a thread of our own, not assumed:
+
+- **Jobs can be scheduled and completed from the simulation thread.** Stage 4 can use Unity's job system.
+- **`Allocator.Temp` cannot be used there** (main thread and job workers only), and Unity exposes no scope that
+  allows it. Simulation code takes scratch memory from `TempMemory` instead: `Allocator.Temp` on the main thread,
+  a rewindable block of the simulation thread's own there, taken back after each piece of work. A method that
+  returns an array made with its caller's allocator uses `CollectionHelper.CreateNativeArray`.
+- **`Time.*`, `UnityEngine.Random`, `Camera.main` and object searches throw there.** The event bus stamped events
+  with `Time.time`; it uses its own clock now. `Debug.Log`, a null check on a ScriptableObject and
+  `Application.dataPath` work.
+- **A new thread does not take the main thread's culture.** The simulation thread copies it, or number and text
+  formatting could differ between the modes.
+
+## Open Points
+
+- **Commands return their result at once today**, and UI code uses it (the message, whether it went through).
+  Until free running they still can (the simulation is idle whenever UI code runs). Free running needs each such
+  caller to validate first (against published state or in a pause) and take the outcome from the next view; AI
+  commands, submitted on the simulation thread inside the hour, keep executing at once.
+- **A pause must not block the main thread** for the rest of an hour, or the frame waits on the simulation
+  again. The request is posted; the simulation parks at the next boundary; the reads run in the first frame
+  that finds it parked. Only a save and the debug bridge wait.
+- **The missing check is on the live state itself**: its accessors assert that the main thread is not reading
+  while the simulation runs. Without it stage 3 depends on having found every reader by reading code.
+- **Systems driven by queued events** (a system that advances on the bus's monthly tick event) run on the main
+  thread once the bus is the hand-off channel. They move to the time manager's synchronous ticks first.
+- **A posted event arrives after the frame's remaining hours.** A handler that used to stop the clock at once
+  (a window that pauses the game when it opens) no longer does; a stop that matters to the game is the
+  simulation's own decision, made in the hour.
+- **Simulation code that computes what is drawn** (line geometry from the heightmap texture and scene
+  transforms, inside the hour) is neither a hand-off nor a view yet: the drawing part moves out of the hour,
+  or reads map data kept off Unity's objects.
+- **Lifecycle**: an exception in an hour must reach the log and not end the thread silently; the thread ends
+  with play mode and before a domain reload; a paused editor parks it; loading a save stops it first.
+- **Garbage collection stops every thread.** Garbage made by the simulation still shows as frame spikes, so the
+  allocation work in the hot paths stays worth doing.
 
 ## Anti-Patterns
 

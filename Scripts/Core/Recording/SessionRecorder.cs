@@ -147,7 +147,7 @@ namespace Core.Recording
 
             WriteMeta();
             var countries = Table("countries", "id\ttag", timed: false);
-            var ids = gameState.Countries.GetAllCountryIds(Unity.Collections.Allocator.Temp);
+            var ids = gameState.Countries.GetAllCountryIds(Core.Systems.TempMemory.Allocator);
             var sorted = new List<ushort>(ids);
             ids.Dispose();
             sorted.Sort();
@@ -418,7 +418,7 @@ namespace Core.Recording
         public void Begin(SessionRecorder r)
         {
             table = r.Table("control", "province\tfrom\tto\towner");
-            var ids = r.GameState.Provinces.GetAllProvinceIds(Unity.Collections.Allocator.Temp);
+            var ids = r.GameState.Provinces.GetAllProvinceIds(Core.Systems.TempMemory.Allocator);
             var list = new List<ushort>(ids.Length);
             int max = 0;
             foreach (ushort id in ids)

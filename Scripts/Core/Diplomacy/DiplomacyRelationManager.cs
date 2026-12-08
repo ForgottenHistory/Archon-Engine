@@ -127,7 +127,7 @@ namespace Core.Diplomacy
             NativeParallelHashMap<ulong, int> modifierCache)
         {
             var result = new List<ushort>();
-            var keys = relations.GetKeyArray(Allocator.Temp);
+            var keys = relations.GetKeyArray(Core.Systems.TempMemory.Allocator);
 
             for (int i = 0; i < keys.Length; i++)
             {
@@ -161,7 +161,7 @@ namespace Core.Diplomacy
             NativeParallelHashMap<ulong, int> modifierCache)
         {
             var result = new List<ushort>();
-            var keys = relations.GetKeyArray(Allocator.Temp);
+            var keys = relations.GetKeyArray(Core.Systems.TempMemory.Allocator);
 
             for (int i = 0; i < keys.Length; i++)
             {

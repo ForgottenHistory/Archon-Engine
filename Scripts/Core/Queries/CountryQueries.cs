@@ -132,7 +132,7 @@ namespace Core.Queries
             }
 
             // Calculate fresh
-            var provinces = provinceSystem.GetCountryProvinces(countryId, Allocator.Temp);
+            var provinces = provinceSystem.GetCountryProvinces(countryId, Core.Systems.TempMemory.Allocator);
             int count = provinces.Length;
             provinces.Dispose();
 
@@ -169,7 +169,7 @@ namespace Core.Queries
             }
 
             // Calculate fresh
-            var provinces = GetProvinces(countryId, Allocator.Temp);
+            var provinces = GetProvinces(countryId, Core.Systems.TempMemory.Allocator);
             int landCount = 0;
 
             for (int i = 0; i < provinces.Length; i++)
@@ -205,7 +205,7 @@ namespace Core.Queries
             if (countryId1 == 0 || countryId2 == 0)
                 return false; // Unowned doesn't share border
 
-            var provinces1 = GetProvinces(countryId1, Allocator.Temp);
+            var provinces1 = GetProvinces(countryId1, Core.Systems.TempMemory.Allocator);
 
             try
             {
@@ -257,10 +257,10 @@ namespace Core.Queries
             if (countryId == 0)
                 return; // Unowned has no meaningful borders
 
-            var provinces = GetProvinces(countryId, Allocator.Temp);
+            var provinces = GetProvinces(countryId, Core.Systems.TempMemory.Allocator);
 
             // Use a temporary set for deduplication
-            var uniqueNeighbors = new NativeHashSet<ushort>(32, Allocator.Temp);
+            var uniqueNeighbors = new NativeHashSet<ushort>(32, Core.Systems.TempMemory.Allocator);
 
             try
             {
@@ -302,7 +302,7 @@ namespace Core.Queries
         /// </summary>
         public int GetBorderingCountryCount(ushort countryId)
         {
-            using var neighbors = GetBorderingCountries(countryId, Allocator.Temp);
+            using var neighbors = GetBorderingCountries(countryId, Core.Systems.TempMemory.Allocator);
             return neighbors.Length;
         }
 
@@ -357,7 +357,7 @@ namespace Core.Queries
         public CountryStatistics GetCountryStatistics()
         {
             var stats = new CountryStatistics();
-            var allCountries = GetAllCountryIds(Allocator.Temp);
+            var allCountries = GetAllCountryIds(Core.Systems.TempMemory.Allocator);
 
             stats.TotalCountries = allCountries.Length;
 

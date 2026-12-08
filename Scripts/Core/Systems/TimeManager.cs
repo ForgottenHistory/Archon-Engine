@@ -37,6 +37,45 @@ namespace Core.Systems
         [Header("Speed Configuration")]
         [SerializeField] private int initialSpeed = 0; // 0=paused, 1+=speed multiplier (default paused)
 
+        [Header("Threading")]
+        [SerializeField] private SimulationThreadMode threadMode = SimulationThreadMode.Inline;
+
+        // The thread the hours run on when the mode is not Inline (made on first use)
+        private SimulationThread simulationThread;
+        private Action runPendingTicks;
+        private float pendingDelta;
+
+        /// <summary>Where the hours run: inside the frame, or on the simulation thread
+        /// (Docs/Planning/simulation-thread.md). What an hour does is the same in every mode.</summary>
+        public SimulationThreadMode ThreadMode
+        {
+            get => threadMode;
+            set
+            {
+                threadMode = value;
+                if (value == SimulationThreadMode.Inline)
+                {
+                    simulationThread?.Dispose();
+                    simulationThread = null;
+                }
+            }
+        }
+
+        /// <summary>Runs simulation work where the hours run: at once in Inline mode, on the simulation thread
+        /// (waited for) otherwise.</summary>
+        private void RunSimulation(Action work)
+        {
+            if (threadMode == SimulationThreadMode.Inline) { work(); return; }
+            if (simulationThread == null) simulationThread = new SimulationThread();
+            simulationThread.Run(work);
+        }
+
+        void OnDestroy()
+        {
+            simulationThread?.Dispose();
+            simulationThread = null;
+        }
+
         // Current game time (deterministic)
         private int hour = 0;
         private int day = 1;
@@ -164,7 +203,9 @@ namespace Core.Systems
             if (!isInitialized || isPaused || IsHeld)
                 return;
 
-            ProcessTimeTicks(Time.deltaTime);
+            pendingDelta = Time.deltaTime; // read here: Unity's Time is the main thread's
+            if (runPendingTicks == null) runPendingTicks = () => ProcessTimeTicks(pendingDelta);
+            RunSimulation(runPendingTicks);
 
             // Swap double-buffers after all simulation updates complete
             // This ensures UI reads from completed tick (zero-blocking pattern)
@@ -404,10 +445,13 @@ namespace Core.Systems
                 return;
             }
 
-            while (currentTick < targetTick)
+            RunSimulation(() =>
             {
-                AdvanceHour();
-            }
+                while (currentTick < targetTick)
+                {
+                    AdvanceHour();
+                }
+            });
 
             ArchonLogger.Log($"Synchronized to tick {currentTick}", "core_time");
         }

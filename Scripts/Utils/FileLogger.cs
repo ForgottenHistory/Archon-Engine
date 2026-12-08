@@ -42,10 +42,25 @@ public class FileLogger : MonoBehaviour
         private static bool isQuitting = false;
 
         public static bool IsQuitting => isQuitting;
+
+        // Logging is called from other threads too (the simulation thread), where Unity's own state can't be asked
+        private static int mainThreadId;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void CaptureMainThread() => mainThreadId = System.Threading.Thread.CurrentThread.ManagedThreadId;
+
+        private static bool OnMainThread => mainThreadId == 0 || System.Threading.Thread.CurrentThread.ManagedThreadId == mainThreadId;
+
+        /// <summary>Application.isPlaying, on any thread: off the main thread, whether the logger exists.</summary>
+        public static bool IsPlaying => OnMainThread ? Application.isPlaying : !ReferenceEquals(instance, null) && !isQuitting;
+
+        /// <summary>The logger, made on first use. Off the main thread only an existing one is returned (a
+        /// GameObject can't be made there); writing through it is safe on any thread.</summary>
         public static FileLogger Instance
         {
             get
             {
+                if (!OnMainThread) return isQuitting ? null : instance;
                 if (instance == null && !isQuitting && Application.isPlaying)
                 {
                     GameObject go = new GameObject("FileLogger");

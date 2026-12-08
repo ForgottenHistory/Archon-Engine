@@ -103,7 +103,7 @@ namespace Core.Diplomacy
             NativeParallelHashMap<ulong, RelationData> relations)
         {
             var result = new List<ushort>();
-            var kvps = relations.GetKeyValueArrays(Allocator.Temp);
+            var kvps = relations.GetKeyValueArrays(Core.Systems.TempMemory.Allocator);
 
             for (int i = 0; i < kvps.Keys.Length; i++)
             {
@@ -163,7 +163,7 @@ namespace Core.Diplomacy
             NativeParallelHashMap<ulong, RelationData> relations)
         {
             var result = new List<ushort>();
-            var kvps = relations.GetKeyValueArrays(Allocator.Temp);
+            var kvps = relations.GetKeyValueArrays(Core.Systems.TempMemory.Allocator);
 
             for (int i = 0; i < kvps.Keys.Length; i++)
             {
@@ -197,7 +197,7 @@ namespace Core.Diplomacy
             NativeParallelHashMap<ulong, RelationData> relations)
         {
             var result = new List<ushort>();
-            var kvps = relations.GetKeyValueArrays(Allocator.Temp);
+            var kvps = relations.GetKeyValueArrays(Core.Systems.TempMemory.Allocator);
 
             for (int i = 0; i < kvps.Keys.Length; i++)
             {

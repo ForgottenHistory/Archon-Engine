@@ -72,7 +72,7 @@ namespace Core.Diplomacy
             NativeParallelHashSet<ulong> activeWars)
         {
             var result = new List<(ushort, ushort)>();
-            var keys = activeWars.ToNativeArray(Allocator.Temp);
+            var keys = activeWars.ToNativeArray(Core.Systems.TempMemory.Allocator);
 
             for (int i = 0; i < keys.Length; i++)
             {
@@ -216,7 +216,7 @@ namespace Core.Diplomacy
             if (warsByCountry.ContainsKey(country))
             {
                 var iterator = warsByCountry.GetValuesForKey(country);
-                var tempList = new NativeList<ushort>(Allocator.Temp);
+                var tempList = new NativeList<ushort>(Core.Systems.TempMemory.Allocator);
 
                 // Collect all values except the one we want to remove
                 foreach (var val in iterator)

@@ -33,7 +33,7 @@ namespace Core.Data
             uint checksum = provinceSystem.GetStateChecksum();
 
             // Get province IDs for mapping
-            using var provinceIds = provinceSystem.GetAllProvinceIds(Allocator.Temp);
+            using var provinceIds = provinceSystem.GetAllProvinceIds(Core.Systems.TempMemory.Allocator);
 
             // Calculate total size: header(16) + count(4) + ids(count * 2) + states(count * 8)
             int totalSize = 20 + (provinceCount * 2) + (provinceCount * 8);

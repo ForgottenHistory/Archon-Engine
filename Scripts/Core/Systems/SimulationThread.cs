@@ -1,0 +1,159 @@
+using System;
+using System.Globalization;
+using System.Runtime.ExceptionServices;
+using System.Threading;
+using Unity.Collections;
+using UnityEngine;
+using UnityEngine.Profiling;
+
+namespace Core.Systems
+{
+    /// <summary>Where the time manager runs the game hours.</summary>
+    public enum SimulationThreadMode
+    {
+        /// <summary>On the main thread, inside the frame.</summary>
+        Inline = 0,
+
+        /// <summary>On the simulation thread, while the main thread waits for it. Costs the same as Inline and
+        /// nothing runs at the same time, so the only thing that can differ is a simulation call into an API that
+        /// only works on the main thread: it throws, with the call's stack. The mode that finds those calls.</summary>
+        Blocking = 1,
+    }
+
+    /// <summary>
+    /// The thread the simulation's hours run on (Docs/Planning/simulation-thread.md). One thread, fed one piece of
+    /// work at a time, so the order of everything in an hour is the order it has on the main thread.
+    /// </summary>
+    public sealed class SimulationThread : IDisposable
+    {
+        [ThreadStatic] private static bool onSimulationThread;
+        [ThreadStatic] private static SimulationThread current;
+        private static int mainThreadId;
+
+        /// <summary>The simulation thread's scratch memory, as TempMemory hands it out (only on that thread).</summary>
+        internal static Allocator ScratchAllocator => current.scratch.Allocator.ToAllocator;
+
+        /// <summary>
+        /// Hand-off: presentation work the simulation triggers (redraw the counters, refresh a map mode). On the
+        /// simulation thread it is kept and run on the main thread, in order, once the work that posted it is
+        /// done, so it sees whole hours. Anywhere else it runs at once (the simulation is inside the frame).
+        /// Simulation code never calls presentation directly: Unity's objects and Time belong to the main thread.
+        /// </summary>
+        public static void PostToMain(Action presentation)
+        {
+            if (presentation == null) return;
+            if (onSimulationThread) current.handOffs.Add(presentation);
+            else presentation();
+        }
+
+        // Written by the simulation thread during its work, read by the main thread after it: never both at once
+        private readonly System.Collections.Generic.List<Action> handOffs = new System.Collections.Generic.List<Action>();
+
+        private void RunHandOffs()
+        {
+            for (int i = 0; i < handOffs.Count; i++) // by index: a hand-off runs on the main thread and adds none
+            {
+                try { handOffs[i](); }
+                catch (Exception e) { Debug.LogException(e); }
+            }
+            handOffs.Clear();
+        }
+
+        // Scratch memory of this thread (TempMemory): taken back after each piece of work
+        private const int ScratchBlockBytes = 1024 * 1024;
+        private AllocatorHelper<RewindableAllocator> scratch;
+
+        /// <summary>The calling code runs on a simulation thread.</summary>
+        public static bool IsSimulationThread => onSimulationThread;
+
+        /// <summary>The calling code runs on Unity's main thread.</summary>
+        public static bool IsMainThread => Thread.CurrentThread.ManagedThreadId == mainThreadId;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void CaptureMainThread() => mainThreadId = Thread.CurrentThread.ManagedThreadId;
+
+        // Lua recursion and deep trigger trees run here: as much stack as a main thread has at least
+        private const int StackBytes = 16 * 1024 * 1024;
+
+        private readonly Thread thread;
+        private readonly ManualResetEventSlim workReady = new ManualResetEventSlim(false);
+        private readonly ManualResetEventSlim workDone = new ManualResetEventSlim(false);
+        private readonly CultureInfo culture;
+        private readonly CultureInfo uiCulture;
+        private Action work;
+        private ExceptionDispatchInfo failure;
+        private volatile bool stopping;
+
+        /// <summary>Create it on the main thread: the simulation thread takes that thread's culture, so text and
+        /// number formatting are the same on both.</summary>
+        public SimulationThread()
+        {
+            if (mainThreadId == 0) mainThreadId = Thread.CurrentThread.ManagedThreadId; // edit mode tests
+            culture = Thread.CurrentThread.CurrentCulture;
+            uiCulture = Thread.CurrentThread.CurrentUICulture;
+            thread = new Thread(Loop, StackBytes) { Name = "Simulation", IsBackground = true };
+            thread.Start();
+        }
+
+        /// <summary>Run the work on the simulation thread and wait for it. An exception it throws is thrown here
+        /// again, with its stack. Called on the simulation thread itself, the work runs at once.</summary>
+        public void Run(Action action)
+        {
+            if (action == null) return;
+            if (onSimulationThread || stopping) { action(); return; }
+
+            failure = null;
+            work = action;
+            workDone.Reset();
+            workReady.Set();
+            workDone.Wait();
+            work = null;
+            RunHandOffs();
+
+            var thrown = failure;
+            failure = null;
+            thrown?.Throw();
+        }
+
+        private void Loop()
+        {
+            onSimulationThread = true;
+            current = this;
+            scratch = new AllocatorHelper<RewindableAllocator>(Allocator.Persistent);
+            scratch.Allocator.Initialize(ScratchBlockBytes);
+            Thread.CurrentThread.CurrentCulture = culture;
+            Thread.CurrentThread.CurrentUICulture = uiCulture;
+            Profiler.BeginThreadProfiling("Archon", "Simulation");
+            try
+            {
+                while (true)
+                {
+                    workReady.Wait();
+                    workReady.Reset();
+                    if (stopping) break;
+                    try { work?.Invoke(); }
+                    catch (Exception e) { failure = ExceptionDispatchInfo.Capture(e); }
+                    scratch.Allocator.Rewind();
+                    workDone.Set();
+                }
+            }
+            finally
+            {
+                scratch.Allocator.Dispose();
+                scratch.Dispose();
+                current = null;
+                Profiler.EndThreadProfiling();
+                workDone.Set(); // nobody is left waiting on a thread that ended
+            }
+        }
+
+        /// <summary>Ends the thread (after the work it is running, if any).</summary>
+        public void Dispose()
+        {
+            if (stopping) return;
+            stopping = true;
+            workReady.Set();
+            if (!onSimulationThread) thread.Join(2000);
+        }
+    }
+}

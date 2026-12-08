@@ -50,7 +50,7 @@ namespace Core.Diplomacy
             using (var writer = new BinaryWriter(stream))
             {
                 // Get all relations
-                var kvps = relations.GetKeyValueArrays(Allocator.Temp);
+                var kvps = relations.GetKeyValueArrays(Core.Systems.TempMemory.Allocator);
                 // In key order: the hash map's own order depends on its insert history, so the same state would
                 // otherwise write different bytes before and after a load.
                 {

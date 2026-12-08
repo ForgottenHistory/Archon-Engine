@@ -159,8 +159,8 @@ namespace Core.Queries
         /// </summary>
         public NativeArray<ushort> GetProvincesByTerrain(ushort terrainType, Allocator allocator = Allocator.TempJob)
         {
-            var allProvinces = provinceSystem.GetAllProvinceIds(Allocator.Temp);
-            var result = new NativeList<ushort>(allProvinces.Length / 4, Allocator.Temp);
+            var allProvinces = provinceSystem.GetAllProvinceIds(Core.Systems.TempMemory.Allocator);
+            var result = new NativeList<ushort>(allProvinces.Length / 4, Core.Systems.TempMemory.Allocator);
 
             for (int i = 0; i < allProvinces.Length; i++)
             {
@@ -172,7 +172,7 @@ namespace Core.Queries
 
             allProvinces.Dispose();
 
-            var resultArray = new NativeArray<ushort>(result.Length, allocator);
+            var resultArray = Unity.Collections.CollectionHelper.CreateNativeArray<ushort>(result.Length, allocator);
             result.AsArray().CopyTo(resultArray);
             result.Dispose();
 
@@ -206,8 +206,8 @@ namespace Core.Queries
         /// </summary>
         public NativeArray<ushort> GetLandProvinces(Allocator allocator = Allocator.TempJob)
         {
-            var allProvinces = provinceSystem.GetAllProvinceIds(Allocator.Temp);
-            var result = new NativeList<ushort>(allProvinces.Length / 2, Allocator.Temp);
+            var allProvinces = provinceSystem.GetAllProvinceIds(Core.Systems.TempMemory.Allocator);
+            var result = new NativeList<ushort>(allProvinces.Length / 2, Core.Systems.TempMemory.Allocator);
 
             for (int i = 0; i < allProvinces.Length; i++)
             {
@@ -219,7 +219,7 @@ namespace Core.Queries
 
             allProvinces.Dispose();
 
-            var resultArray = new NativeArray<ushort>(result.Length, allocator);
+            var resultArray = Unity.Collections.CollectionHelper.CreateNativeArray<ushort>(result.Length, allocator);
             result.AsArray().CopyTo(resultArray);
             result.Dispose();
 
@@ -276,16 +276,16 @@ namespace Core.Queries
             }
 
             // Get all provinces of the target country
-            using var countryProvinces = GetCountryProvinces(countryId, Allocator.Temp);
+            using var countryProvinces = GetCountryProvinces(countryId, Core.Systems.TempMemory.Allocator);
 
             // Track unique bordering provinces to avoid duplicates
-            var borderingSet = new NativeHashSet<ushort>(64, Allocator.Temp);
+            var borderingSet = new NativeHashSet<ushort>(64, Core.Systems.TempMemory.Allocator);
 
             try
             {
                 for (int i = 0; i < countryProvinces.Length; i++)
                 {
-                    using var neighbors = adjacencySystem.GetNeighbors(countryProvinces[i], Allocator.Temp);
+                    using var neighbors = adjacencySystem.GetNeighbors(countryProvinces[i], Core.Systems.TempMemory.Allocator);
 
                     for (int j = 0; j < neighbors.Length; j++)
                     {
@@ -325,14 +325,14 @@ namespace Core.Queries
                 return result;
             }
 
-            using var countryProvinces = GetCountryProvinces(countryId, Allocator.Temp);
-            var borderingSet = new NativeHashSet<ushort>(64, Allocator.Temp);
+            using var countryProvinces = GetCountryProvinces(countryId, Core.Systems.TempMemory.Allocator);
+            var borderingSet = new NativeHashSet<ushort>(64, Core.Systems.TempMemory.Allocator);
 
             try
             {
                 for (int i = 0; i < countryProvinces.Length; i++)
                 {
-                    using var neighbors = adjacencySystem.GetNeighbors(countryProvinces[i], Allocator.Temp);
+                    using var neighbors = adjacencySystem.GetNeighbors(countryProvinces[i], Core.Systems.TempMemory.Allocator);
 
                     for (int j = 0; j < neighbors.Length; j++)
                     {
@@ -364,8 +364,8 @@ namespace Core.Queries
         /// </summary>
         public NativeArray<ushort> GetProvincesByOwnerTag(string tagPattern, Allocator allocator = Allocator.TempJob)
         {
-            var allCountries = countrySystem.GetAllCountryIds(Allocator.Temp);
-            var matchingCountries = new NativeList<ushort>(allCountries.Length / 10, Allocator.Temp);
+            var allCountries = countrySystem.GetAllCountryIds(Core.Systems.TempMemory.Allocator);
+            var matchingCountries = new NativeList<ushort>(allCountries.Length / 10, Core.Systems.TempMemory.Allocator);
 
             // Find countries with matching tags
             for (int i = 0; i < allCountries.Length; i++)
@@ -380,11 +380,11 @@ namespace Core.Queries
             allCountries.Dispose();
 
             // Collect all provinces owned by matching countries
-            var result = new NativeList<ushort>(1000, Allocator.Temp);
+            var result = new NativeList<ushort>(1000, Core.Systems.TempMemory.Allocator);
 
             for (int i = 0; i < matchingCountries.Length; i++)
             {
-                var provinces = GetCountryProvinces(matchingCountries[i], Allocator.Temp);
+                var provinces = GetCountryProvinces(matchingCountries[i], Core.Systems.TempMemory.Allocator);
                 for (int j = 0; j < provinces.Length; j++)
                 {
                     result.Add(provinces[j]);
@@ -394,7 +394,7 @@ namespace Core.Queries
 
             matchingCountries.Dispose();
 
-            var resultArray = new NativeArray<ushort>(result.Length, allocator);
+            var resultArray = Unity.Collections.CollectionHelper.CreateNativeArray<ushort>(result.Length, allocator);
             result.AsArray().CopyTo(resultArray);
             result.Dispose();
 
@@ -432,7 +432,7 @@ namespace Core.Queries
         public ProvinceStatistics GetProvinceStatistics()
         {
             var stats = new ProvinceStatistics();
-            var allProvinces = GetAllProvinceIds(Allocator.Temp);
+            var allProvinces = GetAllProvinceIds(Core.Systems.TempMemory.Allocator);
 
             stats.TotalProvinces = allProvinces.Length;
 
@@ -511,7 +511,7 @@ namespace Core.Queries
                 adjacencySystem.GetNativeData());
 
             // Get all provinces within distance
-            using var tempResult = distanceCalculator.GetProvincesWithinDistance(maxDistance, Allocator.Temp);
+            using var tempResult = distanceCalculator.GetProvincesWithinDistance(maxDistance, Core.Systems.TempMemory.Allocator);
             for (int i = 0; i < tempResult.Length; i++)
             {
                 result.Add(tempResult[i]);
@@ -636,7 +636,7 @@ namespace Core.Queries
             }
 
             // BFS flood fill
-            var visited = new NativeHashSet<ushort>(256, Allocator.Temp);
+            var visited = new NativeHashSet<ushort>(256, Core.Systems.TempMemory.Allocator);
             connectedRegionBuffer.Clear();
             connectedRegionBuffer.Add(sourceProvinceId);
             visited.Add(sourceProvinceId);
@@ -648,7 +648,7 @@ namespace Core.Queries
                 ushort current = connectedRegionBuffer[queueIndex++];
 
                 // Get neighbors
-                using var neighbors = adjacencySystem.GetNeighbors(current, Allocator.Temp);
+                using var neighbors = adjacencySystem.GetNeighbors(current, Core.Systems.TempMemory.Allocator);
 
                 for (int i = 0; i < neighbors.Length; i++)
                 {
@@ -691,13 +691,13 @@ namespace Core.Queries
             }
 
             // Get all provinces of the country
-            using var countryProvinces = GetCountryProvinces(countryId, Allocator.Temp);
+            using var countryProvinces = GetCountryProvinces(countryId, Core.Systems.TempMemory.Allocator);
 
             if (countryProvinces.Length == 0)
                 return result;
 
             // Track which provinces we've already assigned to a landmass
-            var assigned = new NativeHashSet<ushort>(countryProvinces.Length, Allocator.Temp);
+            var assigned = new NativeHashSet<ushort>(countryProvinces.Length, Core.Systems.TempMemory.Allocator);
 
             for (int i = 0; i < countryProvinces.Length; i++)
             {
@@ -736,7 +736,7 @@ namespace Core.Queries
         /// </summary>
         public int GetLandmassCount(ushort countryId)
         {
-            using var landmasses = GetConnectedLandmasses(countryId, Allocator.Temp);
+            using var landmasses = GetConnectedLandmasses(countryId, Core.Systems.TempMemory.Allocator);
             int count = landmasses.Length;
 
             // Dispose inner lists

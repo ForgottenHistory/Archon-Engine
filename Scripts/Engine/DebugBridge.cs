@@ -255,6 +255,17 @@ namespace Engine
                 if (speed > 0) time.StartTime();
                 r.Reply($"speed {time.GameSpeed}");
             });
+            Register("simthread", "simthread [inline|blocking]: where the hours run (the time manager's thread mode), or set it", r =>
+            {
+                var time = TimeOrNull();
+                if (time == null) { r.Fail("no game running"); return; }
+                if (r.Words.Length > 0)
+                {
+                    if (!System.Enum.TryParse(r.Words[0], true, out Core.Systems.SimulationThreadMode mode)) { r.Fail("simthread [inline|blocking]"); return; }
+                    time.ThreadMode = mode;
+                }
+                r.Reply(time.ThreadMode.ToString().ToLowerInvariant());
+            });
             Register("advance", "advance N [hours]: run N days (or hours) at top speed, then pause; answers when done", r =>
             {
                 var time = TimeOrNull();

@@ -67,8 +67,8 @@ namespace Core.Jobs
             int affordableCount = items.Length - expensiveCount;
 
             // Allocate result arrays
-            var expensive = new NativeArray<int>(expensiveCount, allocator);
-            var affordable = new NativeArray<int>(affordableCount, allocator);
+            var expensive = Unity.Collections.CollectionHelper.CreateNativeArray<int>(expensiveCount, allocator);
+            var affordable = Unity.Collections.CollectionHelper.CreateNativeArray<int>(affordableCount, allocator);
 
             // Populate arrays
             int expensiveIndex = 0;
@@ -109,7 +109,7 @@ namespace Core.Jobs
                 Allocator allocator)
         {
             // Sort by cost (descending) - requires temp copy
-            var sortedItems = new NativeArray<WorkItem>(items.Length, Allocator.Temp);
+            var sortedItems = Unity.Collections.CollectionHelper.CreateNativeArray<WorkItem>(items.Length, Core.Systems.TempMemory.Allocator);
             items.CopyTo(sortedItems);
 
             // Insertion sort (simple, good for small arrays, Burst-compatible)
@@ -152,7 +152,7 @@ namespace Core.Jobs
                 return 0;
 
             // Create temp array for sorting
-            var costs = new NativeArray<int>(items.Length, Allocator.Temp);
+            var costs = Unity.Collections.CollectionHelper.CreateNativeArray<int>(items.Length, Core.Systems.TempMemory.Allocator);
             for (int i = 0; i < items.Length; i++)
             {
                 costs[i] = items[i].estimatedCost;

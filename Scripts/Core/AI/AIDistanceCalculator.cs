@@ -83,7 +83,7 @@ namespace Core.AI
             // Every human country's provinces are BFS starting points
             playerProvincesBuffer.Clear();
             humanCountriesBuffer.Clear();
-            var owned = new NativeList<ushort>(256, Allocator.Temp);
+            var owned = new NativeList<ushort>(256, Core.Systems.TempMemory.Allocator);
             for (int i = 0; i < humanCountries.Count; i++)
             {
                 humanCountriesBuffer.Add(humanCountries[i]);

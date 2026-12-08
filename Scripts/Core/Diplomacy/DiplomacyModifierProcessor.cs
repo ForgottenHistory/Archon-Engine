@@ -76,7 +76,7 @@ namespace Core.Diplomacy
             }
 
             // Create new compacted array
-            var compacted = new NativeList<ModifierWithKey>(survivingCount, Allocator.Temp);
+            var compacted = new NativeList<ModifierWithKey>(survivingCount, Core.Systems.TempMemory.Allocator);
 
             for (int i = 0; i < totalModifiers; i++)
             {

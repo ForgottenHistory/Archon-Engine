@@ -174,8 +174,8 @@ namespace Core.Queries
             NativeHashSet<ushort> adjacentSet = default;
             if (filterAdjacentTo.HasValue && adjacencySystem != null)
             {
-                adjacentSet = new NativeHashSet<ushort>(16, Allocator.Temp);
-                using var neighbors = adjacencySystem.GetNeighbors(filterAdjacentTo.Value, Allocator.Temp);
+                adjacentSet = new NativeHashSet<ushort>(16, Core.Systems.TempMemory.Allocator);
+                using var neighbors = adjacencySystem.GetNeighbors(filterAdjacentTo.Value, Core.Systems.TempMemory.Allocator);
                 for (int i = 0; i < neighbors.Length; i++)
                 {
                     adjacentSet.Add(neighbors[i]);
@@ -207,7 +207,7 @@ namespace Core.Queries
                 else if (filterOwnerId.HasValue)
                 {
                     // Use reverse index for owned provinces (O(k) not O(n))
-                    using var ownedProvinces = provinceSystem.GetCountryProvinces(filterOwnerId.Value, Allocator.Temp);
+                    using var ownedProvinces = provinceSystem.GetCountryProvinces(filterOwnerId.Value, Core.Systems.TempMemory.Allocator);
                     for (int i = 0; i < ownedProvinces.Length; i++)
                     {
                         ushort provinceId = ownedProvinces[i];
@@ -220,7 +220,7 @@ namespace Core.Queries
                 else
                 {
                     // Fallback: scan all provinces
-                    using var allProvinces = provinceSystem.GetAllProvinceIds(Allocator.Temp);
+                    using var allProvinces = provinceSystem.GetAllProvinceIds(Core.Systems.TempMemory.Allocator);
                     for (int i = 0; i < allProvinces.Length; i++)
                     {
                         ushort provinceId = allProvinces[i];
@@ -245,7 +245,7 @@ namespace Core.Queries
         /// </summary>
         public int Count()
         {
-            using var results = Execute(Allocator.Temp);
+            using var results = Execute(Core.Systems.TempMemory.Allocator);
             return results.Length;
         }
 
@@ -264,8 +264,8 @@ namespace Core.Queries
             NativeHashSet<ushort> adjacentSet = default;
             if (filterAdjacentTo.HasValue && adjacencySystem != null)
             {
-                adjacentSet = new NativeHashSet<ushort>(16, Allocator.Temp);
-                using var neighbors = adjacencySystem.GetNeighbors(filterAdjacentTo.Value, Allocator.Temp);
+                adjacentSet = new NativeHashSet<ushort>(16, Core.Systems.TempMemory.Allocator);
+                using var neighbors = adjacencySystem.GetNeighbors(filterAdjacentTo.Value, Core.Systems.TempMemory.Allocator);
                 for (int i = 0; i < neighbors.Length; i++)
                 {
                     adjacentSet.Add(neighbors[i]);
@@ -280,7 +280,7 @@ namespace Core.Queries
 
             try
             {
-                using var allProvinces = provinceSystem.GetAllProvinceIds(Allocator.Temp);
+                using var allProvinces = provinceSystem.GetAllProvinceIds(Core.Systems.TempMemory.Allocator);
 
                 for (int i = 0; i < allProvinces.Length; i++)
                 {
@@ -313,8 +313,8 @@ namespace Core.Queries
             NativeHashSet<ushort> adjacentSet = default;
             if (filterAdjacentTo.HasValue && adjacencySystem != null)
             {
-                adjacentSet = new NativeHashSet<ushort>(16, Allocator.Temp);
-                using var neighbors = adjacencySystem.GetNeighbors(filterAdjacentTo.Value, Allocator.Temp);
+                adjacentSet = new NativeHashSet<ushort>(16, Core.Systems.TempMemory.Allocator);
+                using var neighbors = adjacencySystem.GetNeighbors(filterAdjacentTo.Value, Core.Systems.TempMemory.Allocator);
                 for (int i = 0; i < neighbors.Length; i++)
                 {
                     adjacentSet.Add(neighbors[i]);
@@ -329,7 +329,7 @@ namespace Core.Queries
 
             try
             {
-                using var allProvinces = provinceSystem.GetAllProvinceIds(Allocator.Temp);
+                using var allProvinces = provinceSystem.GetAllProvinceIds(Core.Systems.TempMemory.Allocator);
 
                 for (int i = 0; i < allProvinces.Length; i++)
                 {
@@ -446,18 +446,18 @@ namespace Core.Queries
 
         private NativeHashSet<ushort> CalculateBorderingProvinces(ushort countryId)
         {
-            var result = new NativeHashSet<ushort>(64, Allocator.Temp);
+            var result = new NativeHashSet<ushort>(64, Core.Systems.TempMemory.Allocator);
 
             if (adjacencySystem == null)
                 return result;
 
             // Get all provinces of the target country
-            using var countryProvinces = provinceSystem.GetCountryProvinces(countryId, Allocator.Temp);
+            using var countryProvinces = provinceSystem.GetCountryProvinces(countryId, Core.Systems.TempMemory.Allocator);
 
             // For each province, get neighbors that are NOT owned by the target country
             for (int i = 0; i < countryProvinces.Length; i++)
             {
-                using var neighbors = adjacencySystem.GetNeighbors(countryProvinces[i], Allocator.Temp);
+                using var neighbors = adjacencySystem.GetNeighbors(countryProvinces[i], Core.Systems.TempMemory.Allocator);
 
                 for (int j = 0; j < neighbors.Length; j++)
                 {

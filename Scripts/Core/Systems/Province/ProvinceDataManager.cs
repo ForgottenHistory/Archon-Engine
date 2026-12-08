@@ -390,9 +390,9 @@ namespace Core.Systems.Province
         {
             int count = provincesByOwner.CountValuesForKey(countryId);
             if (count == 0)
-                return new NativeArray<ushort>(0, allocator);
+                return Unity.Collections.CollectionHelper.CreateNativeArray<ushort>(0, allocator);
 
-            var resultArray = new NativeArray<ushort>(count, allocator);
+            var resultArray = Unity.Collections.CollectionHelper.CreateNativeArray<ushort>(count, allocator);
             int idx = 0;
 
             foreach (var provinceId in provincesByOwner.GetValuesForKey(countryId))
@@ -454,7 +454,7 @@ namespace Core.Systems.Province
         /// </summary>
         public NativeArray<ushort> GetAllProvinceIds(Allocator allocator = Allocator.TempJob)
         {
-            var result = new NativeArray<ushort>(provinceCount, allocator);
+            var result = Unity.Collections.CollectionHelper.CreateNativeArray<ushort>(provinceCount, allocator);
             for (int i = 0; i < provinceCount; i++)
             {
                 result[i] = activeProvinceIds[i];
@@ -516,7 +516,7 @@ namespace Core.Systems.Province
         {
             if (!dirtyIndices.IsCreated || dirtyIndices.Count == 0)
             {
-                return new NativeArray<int>(0, allocator);
+                return Unity.Collections.CollectionHelper.CreateNativeArray<int>(0, allocator);
             }
 
             var result = dirtyIndices.ToNativeArray(allocator);

@@ -474,7 +474,7 @@ namespace Core.Systems
             }
 
             // Get dirty indices BEFORE swap (while they still reference the write buffer)
-            using (var dirtyIndices = dataManager.GetDirtyIndices(Unity.Collections.Allocator.Temp))
+            using (var dirtyIndices = dataManager.GetDirtyIndices(Core.Systems.TempMemory.Allocator))
             {
                 // Swap buffer pointers (O(1))
                 snapshot.SwapBuffers();
