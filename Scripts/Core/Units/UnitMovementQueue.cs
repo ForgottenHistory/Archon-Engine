@@ -370,12 +370,14 @@ namespace Core.Units
         /// <summary>Check if a unit is currently moving</summary>
         public bool IsUnitMoving(ushort unitID)
         {
+            Systems.SimulationThread.CheckRead();
             return movingUnits.ContainsKey(unitID);
         }
 
         /// <summary>Get movement state for a unit (returns false if not moving)</summary>
         public bool TryGetMovementState(ushort unitID, out MovementState state)
         {
+            Systems.SimulationThread.CheckRead();
             return movingUnits.TryGetValue(unitID, out state);
         }
 

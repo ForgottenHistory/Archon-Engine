@@ -126,8 +126,9 @@ The move is staged so the game keeps running at every step.
 
    Measured on the same late-game save at the top speed: 13 ms a frame (76 fps) in window mode became 6.5 ms
    (155 fps), at the same 80 game hours per second, and the same days give the same game state as inline.
-   A sync interval of 0 (stop after every hour) measured far worse (30 fps, 14 hours a second) and is not
-   understood yet.
+   A sync interval of 0 (stop after every hour) keeps the frame rate and costs game speed: 67 hours per second,
+   the simulation idle between each hour and the next frame's start. A handler that must read outside a
+   guarded place (a hover preview) calls `TimeManager.JoinNow()` first and waits for the hour.
 3. **Published views, where they pay.** A reader whose skipped frames show, or whose reads cost the simulation
    too much waiting, gets a view published at the hour instead.
 4. **Parallel systems.** Separately: systems whose work splits cleanly (supply, combat per battle, path searches,

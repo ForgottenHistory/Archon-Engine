@@ -609,6 +609,7 @@ namespace Core.Systems
         /// </summary>
         public GameTime GetCurrentGameTime()
         {
+            SimulationThread.CheckRead();
             return new GameTime
             {
                 Year = year,
