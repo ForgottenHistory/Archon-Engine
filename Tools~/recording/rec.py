@@ -50,12 +50,15 @@ def tables(rec):
 
 
 def load(rec, name):
-    """(header, rows as dicts) of REC/NAME.tsv; a missing table = no rows."""
+    """(header, rows as dicts) of REC/NAME.tsv; a missing table = no rows, a row cut off at the end is left out."""
     path = os.path.join(rec, name if name.endswith(".tsv") else name + ".tsv")
     if not os.path.exists(path):
         return [], []
     with open(path, encoding="utf-8", errors="replace") as f:
-        lines = f.read().split("\n")
+        text = f.read()
+    lines = text.split("\n")
+    if len(lines) > 1 and not text.endswith("\n"):
+        lines.pop()   # the session stopped mid-row: the last row is cut off
     header = lines[0].split("\t")
     rows = []
     for ln in lines[1:]:
