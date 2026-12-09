@@ -14,9 +14,10 @@ def root():
 
 
 def _dirs(r):
+    """The recordings under R, oldest first: folders holding meta.json (others there, such as tool output, are not)."""
     if not os.path.isdir(r):
         return []
-    return sorted(d for d in os.listdir(r) if os.path.isdir(os.path.join(r, d)))
+    return sorted(d for d in os.listdir(r) if os.path.isfile(os.path.join(r, d, "meta.json")))
 
 
 def try_find(arg=None):

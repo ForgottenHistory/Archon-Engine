@@ -62,7 +62,7 @@ A source implements `IRecordingSource`:
 
 Python helpers live in `Tools~/recording/` (the `~` keeps Unity from importing them):
 
-- `rec.py` holds shared loading. It finds recordings under `ARCHON_RECORDINGS`, or `./Recordings` when that isn't set.
+- `rec.py` holds shared loading. It finds recordings under `ARCHON_RECORDINGS`, or `./Recordings` when that isn't set. A recording is a folder there holding `meta.json`; other folders (a tool's output, say) are skipped, so an omitted recording argument means the newest recording.
 - `rows.py [REC] TABLE col=value ... [--cols a,b] [--count COL] [--schema]` filters a table by column name, so a value never matches in the wrong column. `rows.py --tables` lists the tables.
 
 Games add their own analysis scripts on top of `rec.py`.
