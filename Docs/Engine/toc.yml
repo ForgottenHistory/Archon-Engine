@@ -34,6 +34,8 @@
   items:
     - name: Map System
       href: map-system-architecture.md
+    - name: Map Models
+      href: map-models.md
     - name: UI Architecture
       href: ui-architecture.md
     - name: Visual Styles

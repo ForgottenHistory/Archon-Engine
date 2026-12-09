@@ -10,7 +10,7 @@
 
 **Systems:** Provinces, countries, diplomacy (wars/treaties/opinions), units with pathfinding, resources, modifiers, AI with tier scheduling
 
-**Map:** Texture-based rendering, three border modes (distance field/mesh/pixelated), terrain blending, map modes, visual styles
+**Map:** Texture-based rendering, three border modes (distance field/mesh/pixelated), terrain blending, map modes, visual styles, animated glTF figures
 
 **Multiplayer:** Lockstep sync, lobby system, time sync, dual command processors (ENGINE + GAME layer), auto desync recovery
 
@@ -344,6 +344,14 @@ This document lists all implemented features in the Archon Engine organized by c
 **BillboardAtlasGenerator** - Generate texture atlases for billboard rendering
 **InstancedBillboardRenderer** - Instanced rendering for billboards (units, buildings)
 **FogOfWarSystem** - Fog of war rendering system
+
+---
+
+## Map Models
+
+**MapModelRenderer** - Animated 3D figures on the map from glTF (`Docs/Engine/map-models.md`): the game sets figures (entity, map position, yaw, scale, state); GPU skinning from a baked bone texture (one row per frame), one instanced draw per model and material, culled by viewport and zoom with a dithered fade, standing on the heightmap, lit with the map's night
+**MapModelLibrary** - Entity definitions from JSON5 (model, scale, states with weighted clip options, looping and next state, attachments on joints with state propagation); models and textures loaded on first use
+**MapModel** / **GlbReader** - A .glb loaded for instanced drawing: submeshes with materials, bone texture, CPU joint matrices for attachments; glTF to Unity axes (X mirror)
 
 ---
 
