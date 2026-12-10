@@ -35,7 +35,8 @@ namespace Map.Rendering.Models
     /// Drawing: one instanced draw per model and material (Graphics.DrawMeshInstancedProcedural); per instance
     /// a matrix relative to its map anchor, the anchor and the bone texture row. The shader skins from the
     /// model's bone texture and stands the anchor on the heightmap. Figures are culled on the CPU by screen and
-    /// by zoom (Fade: screen px per map px, hidden below x, fully shown above y; they dither in between).
+    /// by zoom (Fade: screen px per map px, hidden below x, fully shown above y; they dither in between; (0, 0) turns
+    /// it off). Opacity fades every figure at once (a game showing them by camera zoom instead).
     /// Animation runs on real time (presentation), not game time.
     /// </summary>
     public sealed class MapModelRenderer : MonoBehaviour
@@ -91,6 +92,8 @@ namespace Map.Rendering.Models
         public bool Visible { get; set; } = true;
         /// <summary>Zoom fade in screen px per map px: hidden below x, fully shown above y.</summary>
         public Vector2 Fade { get; set; } = new Vector2(2f, 3f);
+        /// <summary>All figures' opacity (dithered), times each one's zoom fade; 0 draws nothing.</summary>
+        public float Opacity { get; set; } = 1f;
         public int FigureCount => figures.Count;
         /// <summary>Instances drawn last frame (figures and their attachments).</summary>
         public int DrawnInstances { get; private set; }
@@ -243,7 +246,7 @@ namespace Map.Rendering.Models
         private void LateUpdate()
         {
             DrawnInstances = 0;
-            if (!Visible || library == null || figures.Count == 0) return;
+            if (!Visible || Opacity <= 0f || library == null || figures.Count == 0) return;
             var cam = Camera.main;
             if (cam == null) return;
             foreach (var list in batches.Values) list.Clear();
@@ -261,7 +264,7 @@ namespace Map.Rendering.Models
                 float worldPerScreenPx = 2f * Mathf.Max(vp.z, 1e-3f) / (p11 * Screen.height);
                 float zoom = wppX / worldPerScreenPx;
                 if (zoom < fade.x) continue;
-                float a = fade.y > fade.x ? Mathf.Clamp01((zoom - fade.x) / (fade.y - fade.x)) : 1f;
+                float a = (fade.y > fade.x ? Mathf.Clamp01((zoom - fade.x) / (fade.y - fade.x)) : 1f) * Mathf.Clamp01(Opacity);
                 var local = Matrix4x4.TRS(Vector3.zero, Quaternion.Euler(0f, spec.Yaw, 0f),
                                           Vector3.one * (spec.Scale * f.Run.Entity.Scale));
                 Emit(f.Run, spec.State, local, new Vector2(anchorWorld.x, anchorWorld.z), a, now);
