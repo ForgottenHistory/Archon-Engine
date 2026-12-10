@@ -19,7 +19,7 @@ namespace Map.Rendering.Border
     public static class BorderGraphCache
     {
         private const uint Magic = 0x43524742; // "BGRC"
-        private const uint Version = 1;
+        private const uint Version = 3;   // 2: WrapX, 3: the seam at both edges
 
         /// <summary>Cache file path next to the province image, or null when data paths are unavailable.</summary>
         public static string GetCachePath()
@@ -53,7 +53,7 @@ namespace Map.Rendering.Border
                 if (r.ReadUInt32() != Magic || r.ReadUInt32() != Version) return null;
                 if (r.ReadUInt64() != idHash || r.ReadInt32() != width || r.ReadInt32() != height) return null;
                 if (r.ReadSingle() != s.PreSimplifyTolerance || r.ReadInt32() != s.ChaikinIterations ||
-                    r.ReadSingle() != s.PostSimplifyTolerance) return null;
+                    r.ReadSingle() != s.PostSimplifyTolerance || r.ReadBoolean() != s.WrapX) return null;
 
                 int count = r.ReadInt32();
                 var arcs = new List<BorderArc>(count);
@@ -91,7 +91,7 @@ namespace Map.Rendering.Border
                 {
                     w.Write(Magic); w.Write(Version);
                     w.Write(idHash); w.Write(width); w.Write(height);
-                    w.Write(s.PreSimplifyTolerance); w.Write(s.ChaikinIterations); w.Write(s.PostSimplifyTolerance);
+                    w.Write(s.PreSimplifyTolerance); w.Write(s.ChaikinIterations); w.Write(s.PostSimplifyTolerance); w.Write(s.WrapX);
                     w.Write(arcs.Count);
                     foreach (var arc in arcs)
                     {

@@ -82,7 +82,7 @@ namespace Archon.Engine.Map
     /// its inspector settings). Map px, see MapCameraStyle for each field:
     ///
     ///     camera: { height: [40.5, 2990.5], backOffset: 30, fov: 45, zoomStep: [35, 5.68e-5, 1.9], follow: 9.55,
-    ///               panSpeed: 1.28, panVertical: 0.6, outside: 200 }
+    ///               panSpeed: 1.28, panVertical: 0.6, outside: 200, wrap: true }
     ///
     /// Label sizes: font size in map px (maxHeight), minScreenHeight in screen px, shadowOffset and
     /// maxGap as fractions of the font size; fade = [visible below, hidden above] screen px per map px.
@@ -390,6 +390,7 @@ namespace Archon.Engine.Map
             if (IsNumber(e["panSpeed"])) s.PanSpeed = (float)e["panSpeed"];
             if (IsNumber(e["panVertical"])) s.PanVertical = (float)e["panVertical"];
             if (IsNumber(e["outside"])) s.Outside = (float)e["outside"];
+            if (e["wrap"] is JValue wrap && wrap.Type == JTokenType.Boolean) s.Wrap = (bool)wrap;
             if (s.Height.x <= 0f || s.Height.y <= s.Height.x)
             {
                 ArchonLogger.LogError($"{source}: camera.height must be [lowest > 0, highest > lowest]", Subsystem);

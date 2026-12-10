@@ -73,6 +73,9 @@ namespace Map.Rendering.Border
             ushort[] ids = ProvinceIdReadback.Read(textureManager);
             long readbackMs = sw.ElapsedMilliseconds;
 
+            // A wrapping map (the visual style's camera wrap, else the camera controller's) traces the seam too
+            smoothing.WrapX = Map.CameraControllers.MapCameraStyles.Current?.Wrap ?? Map.CameraControllers.MapWrap.Enabled;
+
             // The graph only depends on the province pixels: reuse the disk cache when they match
             ulong idHash = BorderGraphCache.HashIds(ids);
             string cachePath = BorderGraphCache.GetCachePath();

@@ -17,6 +17,7 @@ namespace Map.CameraControllers
     ///   panSpeed    keys and screen edge: share of the camera's height moved sideways per second
     ///   panVertical north/south pan speed as a share of the sideways one
     ///   outside     how far past the map's top and bottom edge the view may go
+    ///   wrap        true: the map wraps around horizontally (MapWrap; left out, the controller's own setting)
     ///
     /// The camera's zoom value (BaseCameraController.currentZoom, minZoom..maxZoom) stays linear in the height, so
     /// what reads it keeps working.
@@ -31,6 +32,8 @@ namespace Map.CameraControllers
         public float PanSpeed = 1.25f;
         public float PanVertical = 0.6f;
         public float Outside = 200f;
+        /// <summary>The map wraps around horizontally (null: the camera controller's own setting).</summary>
+        public bool? Wrap;
 
         /// <summary>The height change of one wheel notch at this height (map px).</summary>
         public float StepAt(float height) => ZoomStep.x + ZoomStep.y * Mathf.Pow(Mathf.Max(height, 0f), ZoomStep.z);

@@ -83,13 +83,14 @@ ArchonMapTessFactors ArchonMapPatchConstant(InputPatch<ArchonMapControlPoint, 3>
     float3 p0 = TransformObjectToWorld(patch[0].positionOS.xyz);
     float3 p1 = TransformObjectToWorld(patch[1].positionOS.xyz);
     float3 p2 = TransformObjectToWorld(patch[2].positionOS.xyz);
-    float tessFactor = ArchonMapTessFactor((p0 + p1 + p2) / 3.0);
-
+    // Each edge's factor from its own midpoint: the two triangles that share an edge (also across the seam of a
+    // wrapping map, where the terrain copy meets the map) split it the same way, so the displaced surface has no
+    // cracks along it. Edge i is the one opposite vertex i.
     ArchonMapTessFactors factors;
-    factors.edge[0] = tessFactor;
-    factors.edge[1] = tessFactor;
-    factors.edge[2] = tessFactor;
-    factors.inside = tessFactor;
+    factors.edge[0] = ArchonMapTessFactor((p1 + p2) * 0.5);
+    factors.edge[1] = ArchonMapTessFactor((p2 + p0) * 0.5);
+    factors.edge[2] = ArchonMapTessFactor((p0 + p1) * 0.5);
+    factors.inside = ArchonMapTessFactor((p0 + p1 + p2) / 3.0);
     return factors;
 }
 

@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
 using Map.Rendering;
+using Map.CameraControllers;
 using Utils;
 using System;
 
@@ -295,8 +296,7 @@ namespace Map.Interaction
         private bool TryRaycastMapPoint(Ray ray, out Vector3 worldPoint)
         {
             worldPoint = default;
-            RaycastHit hit;
-            if (!Physics.Raycast(ray, out hit) || hit.transform != mapQuadTransform)
+            if (!RaycastMapQuad(ref ray, out RaycastHit hit))
                 return false;
 
             worldPoint = hit.point;
@@ -316,6 +316,27 @@ namespace Map.Interaction
             return true;
         }
 
+        /// <summary>The ray against the map's collider. On a wrapping map a ray past an edge (into one of the map's
+        /// other copies) is moved a map width over onto the map itself, so every point read off the screen is on
+        /// the map's own copy.</summary>
+        private bool RaycastMapQuad(ref Ray ray, out RaycastHit hit)
+        {
+            if (Physics.Raycast(ray, out hit) && hit.transform == mapQuadTransform)
+                return true;
+            if (!MapWrap.Enabled)
+                return false;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var moved = new Ray(ray.origin + new Vector3(side * MapWrap.WorldWidth, 0f, 0f), ray.direction);
+                if (Physics.Raycast(moved, out hit) && hit.transform == mapQuadTransform)
+                {
+                    ray = moved;
+                    return true;
+                }
+            }
+            return false;
+        }
+
         private const int HeightfieldMarchSteps = 64;
         private const int HeightfieldRefineSteps = 10;
 
@@ -327,6 +348,7 @@ namespace Map.Interaction
         {
             float u = (localX - meshMin.x) / (meshMax.x - meshMin.x);
             float v = (localZ - meshMin.z) / (meshMax.z - meshMin.z);
+            if (MapWrap.Enabled) u = Mathf.Repeat(u, 1f);   // a ray near the seam crosses into the other side
             float h = heightmapTexture.GetPixelBilinear(u, 1.0f - v).r;
             return (h - 0.5f) * heightScale;
         }

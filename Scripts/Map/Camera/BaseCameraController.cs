@@ -47,6 +47,7 @@ namespace Map.CameraControllers
         public bool scaleSpeedWithZoom = true;
 
         [Header("Wrapping")]
+        [Tooltip("The map wraps around horizontally (the visual style's camera wrap overrides this)")]
         public bool enableHorizontalWrapping = true;
         public bool clampVerticalMovement = true;
 
@@ -77,8 +78,7 @@ namespace Map.CameraControllers
         protected float targetFogOfWarDisable = 0f;
 
         // Private state
-        private GameObject ghostMapLeft;
-        private GameObject ghostMapRight;
+        private MapWrapViews wrapViews;
         private Vector3 lastMousePosition;
         private bool isDragging = false;
         protected float actualMapWidth;
@@ -102,11 +102,9 @@ namespace Map.CameraControllers
 
             SetupCamera();
             CalculateMapDimensions();
-
-            if (enableHorizontalWrapping)
-            {
-                CreateGhostMaps();
-            }
+            MapWrap.Enabled = Wraps && actualMapWidth > 0f;
+            MapWrap.WorldWidth = actualMapWidth;
+            MapWrap.MapCenterX = MapCenterX;
 
             // Apply initial zoom
             targetZoom = currentZoom;
@@ -145,26 +143,43 @@ namespace Map.CameraControllers
             }
         }
 
-        void CreateGhostMaps()
+        /// <summary>Whether the map wraps horizontally: the visual style's camera wrap when it has one, else
+        /// enableHorizontalWrapping.</summary>
+        public bool Wraps => MapCameraStyles.Current?.Wrap ?? enableHorizontalWrapping;
+
+        static readonly int MapWrapXId = Shader.PropertyToID("_ArchonMapWrapX");
+
+        float MapCenterX => mapPlane != null ? mapPlane.transform.position.x : 0f;
+
+        /// <summary>Wrap state for this frame: MapWrap for other code, the views of the map's other copies.</summary>
+        void UpdateWrap()
         {
-            if (mapPlane == null) return;
+            bool wraps = Wraps && actualMapWidth > 0f;
+            MapWrap.Enabled = wraps;
+            Shader.SetGlobalFloat(MapWrapXId, wraps ? 1f : 0f);
+            MapWrap.WorldWidth = actualMapWidth;
+            MapWrap.MapCenterX = MapCenterX;
+            MapWrap.ViewCenterX = GetCameraFocusPoint().x;
+            if (!wraps)
+            {
+                wrapViews?.Dispose();
+                wrapViews = null;
+                return;
+            }
+            HandleWrapping();
+            MapWrap.ViewCenterX = GetCameraFocusPoint().x;
+            if (wrapViews == null) wrapViews = new MapWrapViews(mapCamera, mapPlane);
+            var mr = mapPlane != null ? mapPlane.GetComponent<MeshRenderer>() : null;
+            float reliefDepth = mr != null && mr.sharedMaterial != null && mr.sharedMaterial.HasProperty("_HeightScale")
+                ? 0.5f * mr.sharedMaterial.GetFloat("_HeightScale") : 0f;
+            wrapViews.Update(actualMapWidth, MapCenterX, reliefDepth);
+        }
 
-            if (ghostMapLeft != null) DestroyImmediate(ghostMapLeft);
-            if (ghostMapRight != null) DestroyImmediate(ghostMapRight);
-
-            ghostMapLeft = Instantiate(mapPlane);
-            ghostMapLeft.name = "GhostMap_Left";
-            ghostMapLeft.transform.position = mapPlane.transform.position + new Vector3(-actualMapWidth, 0, 0);
-            ghostMapLeft.transform.rotation = mapPlane.transform.rotation;
-            ghostMapLeft.transform.localScale = mapPlane.transform.localScale;
-
-            ghostMapRight = Instantiate(mapPlane);
-            ghostMapRight.name = "GhostMap_Right";
-            ghostMapRight.transform.position = mapPlane.transform.position + new Vector3(actualMapWidth, 0, 0);
-            ghostMapRight.transform.rotation = mapPlane.transform.rotation;
-            ghostMapRight.transform.localScale = mapPlane.transform.localScale;
-
-            ArchonLogger.Log("Ghost maps created for seamless wrapping", "map_rendering");
+        protected virtual void OnDestroy()
+        {
+            wrapViews?.Dispose();
+            wrapViews = null;
+            MapWrap.Enabled = false;
         }
 
         void Update()
@@ -178,16 +193,12 @@ namespace Map.CameraControllers
 
             ApplySmoothMovement();
 
-            if (enableHorizontalWrapping)
-            {
-                HandleWrapping();
-                UpdateGhostMapVisibility();
-            }
-
             if (clampVerticalMovement)
             {
                 ClampVerticalPosition();
             }
+
+            UpdateWrap();
         }
 
         /// <summary>
@@ -418,17 +429,19 @@ namespace Map.CameraControllers
 
         void HandleWrapping()
         {
+            // the camera stays over the map's own copy: past an edge it moves a map width back (the view is the same)
             Vector3 camPos = mapCamera.transform.position;
             float halfWidth = actualMapWidth / 2f;
+            float center = MapCenterX;
 
-            if (camPos.x > halfWidth)
+            if (camPos.x > center + halfWidth)
             {
                 camPos.x -= actualMapWidth;
                 mapCamera.transform.position = camPos;
                 targetPosition.x -= actualMapWidth;
                 OnWrapped(-actualMapWidth);
             }
-            else if (camPos.x < -halfWidth)
+            else if (camPos.x < center - halfWidth)
             {
                 camPos.x += actualMapWidth;
                 mapCamera.transform.position = camPos;
@@ -442,21 +455,6 @@ namespace Map.CameraControllers
             // Derived classes override - different for ortho vs perspective
         }
 
-        void UpdateGhostMapVisibility()
-        {
-            if (ghostMapLeft == null || ghostMapRight == null) return;
-
-            float camHalfWidth = GetCameraViewWidth() / 2f;
-            float camX = mapCamera.transform.position.x;
-            float mapEdge = actualMapWidth / 2f;
-
-            bool seeingLeftEdge = camX - camHalfWidth < -mapEdge + 5f;
-            bool seeingRightEdge = camX + camHalfWidth > mapEdge - 5f;
-
-            ghostMapLeft.SetActive(seeingLeftEdge);
-            ghostMapRight.SetActive(seeingRightEdge);
-        }
-
         // Public API
         /// <summary>Pan (smoothly) so the view is centred on a point on the map; the zoom stays.</summary>
         public void CenterCameraOn(Vector3 worldPosition) => LookAt(worldPosition);
@@ -467,8 +465,9 @@ namespace Map.CameraControllers
         /// </summary>
         public void LookAt(Vector3 worldPosition, float zoom = float.NaN, bool instant = false)
         {
-            // targetPosition is the camera position (orthographic) or the ground focus (perspective): x/z only
-            targetPosition.x = worldPosition.x;
+            // targetPosition is the camera position (orthographic) or the ground focus (perspective): x/z only.
+            // On a wrapping map, the copy of the point nearest the view: the short way across the seam
+            targetPosition.x = Wraps ? MapWrap.Near(worldPosition.x, targetPosition.x) : worldPosition.x;
             targetPosition.z = worldPosition.z;
             if (!float.IsNaN(zoom)) targetZoom = Mathf.Clamp(zoom, minZoom, maxZoom);
             if (!instant) return;

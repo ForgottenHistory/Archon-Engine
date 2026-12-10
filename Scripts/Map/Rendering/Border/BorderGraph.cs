@@ -29,6 +29,10 @@ namespace Map.Rendering.Border
         public int ChaikinIterations;
         /// <summary>RDP tolerance (px) applied after smoothing, to drop redundant vertices.</summary>
         public float PostSimplifyTolerance;
+        /// <summary>The map wraps horizontally: the last pixel column borders the first. The border between them
+        /// is traced once, along the map's east edge (x = width); arcs that reach the west edge end there, on the
+        /// same line once the map is wrapped.</summary>
+        public bool WrapX;
 
         public static BorderSmoothingSettings Default => new BorderSmoothingSettings
         {
@@ -62,7 +66,7 @@ namespace Map.Rendering.Border
         /// </summary>
         public static List<BorderArc> Build(ushort[] ids, int width, int height, BorderSmoothingSettings smoothing)
         {
-            var raw = Trace(ids, width, height);
+            var raw = Trace(ids, width, height, smoothing.WrapX);
             var arcs = new List<BorderArc>(raw.Count);
             foreach (var r in raw)
             {
@@ -74,6 +78,23 @@ namespace Map.Rendering.Border
                     Points = Smooth(r.points, r.closed, smoothing)
                 });
             }
+
+            // Wrapped: the seam's border is drawn on both edges (each copy of the map clips its lines at the seam,
+            // so each edge draws its half of the strip)
+            if (smoothing.WrapX)
+            {
+                int count = arcs.Count;
+                for (int i = 0; i < count; i++)
+                {
+                    var pts = arcs[i].Points;
+                    bool seam = pts.Length > 0;
+                    foreach (var p in pts) if (p.x != width) { seam = false; break; }
+                    if (!seam) continue;
+                    var copy = new Vector2[pts.Length];
+                    for (int k = 0; k < pts.Length; k++) copy[k] = new Vector2(0f, pts[k].y);
+                    arcs.Add(new BorderArc { ProvinceA = arcs[i].ProvinceA, ProvinceB = arcs[i].ProvinceB, Closed = false, Points = copy });
+                }
+            }
             return arcs;
         }
 
@@ -84,7 +105,7 @@ namespace Map.Rendering.Border
             public List<Vector2> points;
         }
 
-        private static List<RawArc> Trace(ushort[] ids, int W, int H)
+        private static List<RawArc> Trace(ushort[] ids, int W, int H, bool wrapX)
         {
             int CW = W + 1;
             var flags = new byte[CW * (H + 1)];
@@ -100,7 +121,12 @@ namespace Map.Rendering.Border
                 int row = cy * W, crow = cy * CW;
                 for (int cx = 1; cx < W; cx++)
                     if (ids[row + cx - 1] != ids[row + cx]) flags[crow + cx] |= DOWN;
+                // wrapped: the seam between the last column and the first, at the east edge
+                if (wrapX && ids[row + W - 1] != ids[row]) flags[crow + W] |= DOWN;
             }
+
+            // The pixel at column x of row y; column W is column 0 on a wrapped map (east of the seam)
+            ushort Pix(int x, int y) => ids[y * W + (x >= W ? x - W : x)];
 
             int Degree(int cx, int cy)
             {
@@ -109,6 +135,8 @@ namespace Map.Rendering.Border
                 if ((flags[c] & DOWN) != 0) d++;
                 if (cx > 0 && (flags[c - 1] & RIGHT) != 0) d++;
                 if (cy > 0 && (flags[c - CW] & DOWN) != 0) d++;
+                // wrapped: a border leaving the west edge's corner here goes on from the seam (traced on its own)
+                if (wrapX && cx == W && (flags[cy * CW] & RIGHT) != 0) d++;
                 return d;
             }
 
@@ -136,9 +164,9 @@ namespace Map.Rendering.Border
                 switch (dir)
                 {
                     case 0: flags[cy * CW + cx] |= RIGHT_VISITED; return (ids[(cy - 1) * W + cx], ids[cy * W + cx]);
-                    case 1: flags[cy * CW + cx] |= DOWN_VISITED; return (ids[cy * W + cx - 1], ids[cy * W + cx]);
+                    case 1: flags[cy * CW + cx] |= DOWN_VISITED; return (ids[cy * W + cx - 1], Pix(cx, cy));
                     case 2: flags[cy * CW + cx - 1] |= RIGHT_VISITED; return (ids[(cy - 1) * W + cx - 1], ids[cy * W + cx - 1]);
-                    default: flags[(cy - 1) * CW + cx] |= DOWN_VISITED; return (ids[(cy - 1) * W + cx - 1], ids[(cy - 1) * W + cx]);
+                    default: flags[(cy - 1) * CW + cx] |= DOWN_VISITED; return (ids[(cy - 1) * W + cx - 1], Pix(cx, cy - 1));
                 }
             }
 

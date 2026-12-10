@@ -118,6 +118,7 @@ Shader "Archon/MapAtmosphere"
                 float4 _CloudShape;
                 float4 _CloudSun;
                 float4 _MapWorldBounds;
+                float _GroundY;                 // world y of the ground layer (the cloud layer is lifted above it)
             CBUFFER_END
 
             struct Attributes
@@ -149,6 +150,24 @@ Shader "Archon/MapAtmosphere"
                 return SAMPLE_TEXTURE2D_LOD(_NoiseTex, sampler_NoiseTex, uv, lod);
             }
 
+            // On a wrapping map the clouds must repeat on the map's width (the noise texture tiles): a noise tile is
+            // rounded to a whole number of tiles across the map, and every frequency read on it to a whole number of
+            // repeats across the map. Shifts (wind, flow offsets) keep that; the banks change size by at most half a
+            // tile's share of the map.
+            float WrapScale(float scale)
+            {
+                if (_ArchonMapWrapX < 0.5) return scale;
+                float w = _MapWorldBounds.z / _WorldPerMapPx;
+                return w / max(1.0, round(w / scale));
+            }
+
+            float WrapK(float k, float scale)
+            {
+                if (_ArchonMapWrapX < 0.5) return k;
+                float n = _MapWorldBounds.z / _WorldPerMapPx / scale;   // tiles across the map (whole, after WrapScale)
+                return max(1.0, round(k * n)) / n;
+            }
+
             // One cloud field: its noise tile (map px), mip level at this zoom, its drift with its wind (uv), and the
             // FLOW that stirs it, all once per pixel and reused by every height sample.
             //
@@ -173,11 +192,12 @@ Shader "Archon/MapAtmosphere"
             CloudField MakeField(float2 mapPx, float scale, float2 wind, float screenPxPerMapPx)
             {
                 CloudField f;
+                scale = WrapScale(scale);
                 f.scale = scale;
                 f.lod = max(0.0, log2(_NoiseTex_TexelSize.z / scale / max(screenPxPerMapPx, 1e-4)));
                 f.drift = wind * _Time.y / scale;
                 float2 uv = mapPx / scale - f.drift;
-                float4 w = Noise(uv * 0.35, f.lod);
+                float4 w = Noise(uv * WrapK(0.35, scale), f.lod);
                 float2 flow = (w.ga - 0.5) * 2.0;
                 f.warp = flow * 0.04;
                 float cycle = CLOUD_FLOW_REACH * scale / max(_CloudShape.z, 1e-3);   // seconds
@@ -203,7 +223,7 @@ Shader "Archon/MapAtmosphere"
             float ShapeNoise(CloudField f, float2 uv)
             {
                 float a = Noise(uv + f.o1, f.lod).r;
-                float b = Noise(uv * 0.83 + f.o2, f.lod).r;
+                float b = Noise(uv * WrapK(0.83, f.scale) + f.o2, f.lod).r;
                 float m = a * f.w1 + b * (1.0 - f.w1);
                 float lo = max(min(f.w1, 1.0 - f.w1), 1e-3);
                 float hi = 1.0 - lo;
@@ -220,8 +240,8 @@ Shader "Archon/MapAtmosphere"
                 float2 uv = FieldUV(f, mapPx);
                 float base = ShapeNoise(f, uv);
                 // the billows are stirred with the shapes
-                float bill = Noise((uv + f.ob) * CLOUD_DETAIL, f.lod + 0.85).b;
-                if (fine) bill = bill * 0.7 + Noise((uv + f.ob) * CLOUD_FINE, f.lod + 2.4).b * 0.3;
+                float bill = Noise((uv + f.ob) * WrapK(CLOUD_DETAIL, f.scale), f.lod + 0.85).b;
+                if (fine) bill = bill * 0.7 + Noise((uv + f.ob) * WrapK(CLOUD_FINE, f.scale), f.lod + 2.4).b * 0.3;
                 shape = saturate((base - (1.0 - cover)) / max(cover, 1e-3));
                 float edge = 1.0 - saturate(shape * 1.4);
                 float dome = 1.0 - edge * edge;                  // rises from the edge, flattens into a plateau
@@ -253,7 +273,7 @@ Shader "Archon/MapAtmosphere"
             {
                 float scale = max(_CloudMask.y, 1.0);
                 float slide = _CloudShape.z / scale * _Time.y * 0.25;
-                float2 warp = (Noise(mapPx / (scale * 1.7) + float2(1.0, -0.7) * slide, 0).ag - 0.5) * 2.0 * _CloudMaskShape.y;
+                float2 warp = (Noise(mapPx / WrapScale(scale * 1.7) + float2(1.0, -0.7) * slide, 0).ag - 0.5) * 2.0 * _CloudMaskShape.y;
                 return CloudMaskAt(mapPx + warp);
             }
 
@@ -343,7 +363,7 @@ Shader "Archon/MapAtmosphere"
                     // colour variance: the dense heart darker, broad patches of lighter and darker, cooler and warmer
                     float inside;
                     CloudTopShape(f, at, cover, false, inside);
-                    float4 patches = Noise((FieldUV(f, at) + f.ob) * 2.3 + float2(0.19, 0.43), f.lod + 1.2);
+                    float4 patches = Noise((FieldUV(f, at) + f.ob) * WrapK(2.3, f.scale) + float2(0.19, 0.43), f.lod + 1.2);
                     float tone = 1.0 + variance * ((patches.g - 0.5) * 0.9 - smoothstep(0.2, 1.0, inside) * 0.45);
                     float hue = (patches.a - 0.5) * variance * 0.16;
                     albedo = saturate(albedo * tone * (1.0 + hue * float3(1.0, 0.1, -1.0)));
@@ -361,7 +381,7 @@ Shader "Archon/MapAtmosphere"
                 {
                     float2 uv = FieldUV(f, mapPx);
                     float wide = saturate((ShapeNoise(f, uv) - (1.0 - cover) + 0.14) / 0.3) * saturate((cover - 0.02) * 10.0);
-                    float fine = Noise((uv + f.ob) * 6.0, f.lod + 2.6).b;
+                    float fine = Noise((uv + f.ob) * WrapK(6.0, f.scale), f.lod + 2.6).b;
                     veil = smoothstep(0.0, 1.0, wide) * (0.1 + 0.4 * fine) * _CloudShape.y * opacity;   // wisps well beyond the towers
                 }
                 float3 veilColour = saturate(albedo * (1.0 + variance * 0.5)) * (ambient * 0.85 + sunlight * 0.3);   // wisps are lighter
@@ -383,6 +403,24 @@ Shader "Archon/MapAtmosphere"
             half4 frag(Varyings input) : SV_Target
             {
                 float3 posWS = input.positionWS;
+
+                // Where the layer ends. On a wrapping map each camera (the map's and the views of its other copies)
+                // draws the atmosphere of its own copy, and every layer of it is cut on the same screen line: where
+                // the view ray meets the ground at the map's edge. Cut at its own edge, the lifted cloud layer would
+                // end further out than the ground layer, and the next copy's haze and shadows, drawn by the next
+                // camera after these clouds, would cover them in between. The cloud quad reaches past the map's
+                // edges for that (the clouds repeat on the map's width). Without wrapping the clouds end at the edge.
+                {
+                    float gx = posWS.x;
+                    if (_ArchonMapWrapX > 0.5)
+                    {
+                        float3 ray = unity_OrthoParams.w > 0.5 ? -UNITY_MATRIX_V[2].xyz : posWS - _WorldSpaceCameraPos;
+                        if (ray.y < -1e-5) gx = posWS.x + ray.x * (_GroundY - posWS.y) / ray.y;
+                    }
+                    float gu = (gx - _MapWorldBounds.x) / _MapWorldBounds.z;
+                    if (gu < 0.0 || gu > 1.0) discard;
+                }
+
                 float4 cs = TransformWorldToHClip(posWS);
                 float worldPerScreenPx = 2.0 * max(cs.w, 1e-3) / (abs(UNITY_MATRIX_P[1][1]) * _ScreenParams.y);
                 float screenPxPerMapPx = _WorldPerMapPx / worldPerScreenPx;

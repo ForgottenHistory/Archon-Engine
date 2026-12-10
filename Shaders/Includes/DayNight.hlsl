@@ -13,6 +13,8 @@
 #ifndef ARCHON_DAY_NIGHT_INCLUDED
 #define ARCHON_DAY_NIGHT_INCLUDED
 
+#include "MapWrap.hlsl"
+
 float4 _ArchonSun;        // x = hour of day / 24, yzw = sun direction on the globe
 float4 _ArchonDayNight;   // x = night opacity (0 = off), y = darkness (night brightness multiplier), z = terminator feather, w = desaturation
 float4 _ArchonGlobe;      // x = Greenwich (map u), y = south edge latitude, z = north edge latitude (fractions pole to pole)

@@ -121,6 +121,10 @@ Varyings ArchonBorderMeshVert(Attributes input)
 // or the engine border colour globals (strength in color.a).
 void ArchonBorderMeshColor(Varyings input, out float4 color, out float alpha)
 {
+    // A wrapping map: a strip is drawn up to the seam; past it the view of the map's other copy draws the rest
+    // (the seam's own border is traced at both edges for that)
+    if (_MapWorldBounds.z > 0.0 && ArchonOutsideMapX(input.mapUV.x)) discard;
+
     float strength;
     if (_BorderColorSource > 1.5)      { color = _ProvinceBorderColor; strength = _ProvinceBorderStrength; }
     else if (_BorderColorSource > 0.5) { color = _CountryBorderColor;  strength = _CountryBorderStrength; }

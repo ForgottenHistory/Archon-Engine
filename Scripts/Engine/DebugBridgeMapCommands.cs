@@ -153,7 +153,7 @@ namespace Engine
             // Inverse of MapUVToWorld through the plane's mesh bounds
             var mesh = camera.mapPlane.GetComponent<MeshFilter>()?.sharedMesh;
             Bounds b = mesh != null ? mesh.bounds : new Bounds(Vector3.zero, new Vector3(10f, 0f, 10f));
-            Vector3 local = camera.mapPlane.transform.InverseTransformPoint(camera.FocusPoint);
+            Vector3 local = camera.mapPlane.transform.InverseTransformPoint(MapWrap.OnMap(camera.FocusPoint));
             float u = (local.x - b.min.x) / b.size.x;
             float v = 1f - (local.z - b.min.z) / b.size.z;
             return string.Format(CultureInfo.InvariantCulture, "looking at {0:0} {1:0}, zoom {2:0.##} (range {3:0.##}..{4:0.##})",
@@ -235,8 +235,9 @@ namespace Engine
             var look = cam.transform.position;
             var ray = new Ray(cam.transform.position, cam.transform.forward);
             if (new Plane(Vector3.up, Vector3.zero).Raycast(ray, out float enter)) look = ray.GetPoint(enter);
-            ToMapPx(camera, mapWidth, mapHeight, cam.transform.position, out float x, out float y, out float z);
-            ToMapPx(camera, mapWidth, mapHeight, look, out float lx, out _, out float lz);
+            float onMap = MapWrap.OnMap(look).x - look.x;   // the map's own copy (the view may be past the seam)
+            ToMapPx(camera, mapWidth, mapHeight, cam.transform.position + new Vector3(onMap, 0f, 0f), out float x, out float y, out float z);
+            ToMapPx(camera, mapWidth, mapHeight, look + new Vector3(onMap, 0f, 0f), out float lx, out _, out float lz);
             float pitch = cam.transform.eulerAngles.x;
             return string.Format(CultureInfo.InvariantCulture,
                 "look-at {0:0.#} {1:0.#} (map px, z from the bottom), height {2:0.#}, back {3:0.#}, pitch {4:0.#} deg, fov {5:0.#}, zoom {6:0.###} (target {7:0.###})",

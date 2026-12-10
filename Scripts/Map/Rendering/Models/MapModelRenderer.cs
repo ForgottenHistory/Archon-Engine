@@ -259,7 +259,7 @@ namespace Map.Rendering.Models
             {
                 var spec = f.Spec;
                 var anchorWorld = new Vector3(worldMin.x + spec.Pixel.x * wppX, 0f, worldMin.z + (mapHeight - spec.Pixel.y) * wppZ);
-                var vp = cam.WorldToViewportPoint(anchorWorld);
+                var vp = cam.WorldToViewportPoint(Map.CameraControllers.MapWrap.NearView(anchorWorld));
                 if (vp.z <= 0f || vp.x < -0.1f || vp.x > 1.1f || vp.y < -0.1f || vp.y > 1.3f) continue;
                 float worldPerScreenPx = 2f * Mathf.Max(vp.z, 1e-3f) / (p11 * Screen.height);
                 float zoom = wppX / worldPerScreenPx;
