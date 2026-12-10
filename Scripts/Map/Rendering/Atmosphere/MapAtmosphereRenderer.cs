@@ -18,7 +18,7 @@ namespace Map.Rendering.Atmosphere
     {
         private const int GroundQueue = 2940; // above border lines (2900+)
         private const int CloudQueue = 2945;  // below labels (2950)
-        private const float CloudOverhang = 0.25f;   // share of the map width the cloud quad reaches past each side
+        private const float CloudOverhang = 0.25f;   // share of the map's size the cloud quad reaches past each side
         private static readonly int GroundYId = Shader.PropertyToID("_GroundY");
         private const int NoiseSize = 256;
 
@@ -107,7 +107,7 @@ namespace Map.Rendering.Atmosphere
             groundMaterial = CreateMaterial(shader, 0, GroundQueue);
             cloudMaterial = CreateMaterial(shader, 1, CloudQueue);
             groundMesh = CreateQuad("MapAtmosphereGround");
-            cloudMesh = CreateQuad("MapAtmosphereClouds", CloudOverhang * worldSize.x);
+            cloudMesh = CreateQuad("MapAtmosphereClouds", CloudOverhang);
             ApplyStyle();
 
             ArchonLogger.Log($"MapAtmosphereRenderer: initialized ({sw.ElapsedMilliseconds}ms)", "map_initialization");
@@ -126,16 +126,18 @@ namespace Map.Rendering.Atmosphere
         }
 
         /// <summary>Quad over the map at the ground's height (moved to cloud height by the draw matrix), reaching
-        /// overhang past the west and east edges: the shader cuts each layer where the view ray meets the ground at
-        /// the map's edge, which on a wrapping map can be past the lifted layer's own edge.</summary>
+        /// overhang (a share of the map's size) past its edges: the shader cuts each layer where the view ray meets
+        /// the ground at the map's edge, which for the lifted layer can be past its own edge (on a wrapping map east
+        /// and west; north and south on a tilted view).</summary>
         private Mesh CreateQuad(string name, float overhang = 0f)
         {
-            float x0 = worldMin.x - overhang, x1 = worldMin.x + worldSize.x + overhang;
-            float z0 = worldMin.z, z1 = worldMin.z + worldSize.z;
+            float ox = overhang * worldSize.x, oz = overhang * worldSize.z;
+            float x0 = worldMin.x - ox, x1 = worldMin.x + worldSize.x + ox;
+            float z0 = worldMin.z - oz, z1 = worldMin.z + worldSize.z + oz;
             var m = new Mesh { name = name };
             m.SetVertices(new[] { new Vector3(x0, worldMin.y, z0), new Vector3(x0, worldMin.y, z1), new Vector3(x1, worldMin.y, z1), new Vector3(x1, worldMin.y, z0) });
             m.SetTriangles(new[] { 0, 1, 2, 0, 2, 3 }, 0);
-            m.bounds = new Bounds(worldMin + worldSize * 0.5f, worldSize + new Vector3(2f * overhang, 1000f, 0f));
+            m.bounds = new Bounds(worldMin + worldSize * 0.5f, worldSize + new Vector3(2f * ox, 1000f, 2f * oz));
             return m;
         }
 

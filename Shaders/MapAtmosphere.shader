@@ -410,15 +410,16 @@ Shader "Archon/MapAtmosphere"
                 // end further out than the ground layer, and the next copy's haze and shadows, drawn by the next
                 // camera after these clouds, would cover them in between. The cloud quad reaches past the map's
                 // edges for that (the clouds repeat on the map's width). Without wrapping the clouds end at the edge.
+                // North and south every layer is cut on that line too, wrapping or not: cut at its own edge, the
+                // lifted cloud layer would show past the map's north edge on a tilted view (over whatever the game
+                // draws there), and end short of the south one. The quads reach past those edges for that as well.
                 {
-                    float gx = posWS.x;
-                    if (_ArchonMapWrapX > 0.5)
-                    {
-                        float3 ray = unity_OrthoParams.w > 0.5 ? -UNITY_MATRIX_V[2].xyz : posWS - _WorldSpaceCameraPos;
-                        if (ray.y < -1e-5) gx = posWS.x + ray.x * (_GroundY - posWS.y) / ray.y;
-                    }
-                    float gu = (gx - _MapWorldBounds.x) / _MapWorldBounds.z;
-                    if (gu < 0.0 || gu > 1.0) discard;
+                    float3 ray = unity_OrthoParams.w > 0.5 ? -UNITY_MATRIX_V[2].xyz : posWS - _WorldSpaceCameraPos;
+                    float2 ground = posWS.xz;
+                    if (ray.y < -1e-5) ground += ray.xz * (_GroundY - posWS.y) / ray.y;
+                    float gu = ((_ArchonMapWrapX > 0.5 ? ground.x : posWS.x) - _MapWorldBounds.x) / _MapWorldBounds.z;
+                    float gv = (ground.y - _MapWorldBounds.y) / _MapWorldBounds.w;
+                    if (gu < 0.0 || gu > 1.0 || gv < 0.0 || gv > 1.0) discard;
                 }
 
                 float4 cs = TransformWorldToHClip(posWS);

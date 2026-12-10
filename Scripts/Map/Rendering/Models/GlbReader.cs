@@ -8,9 +8,9 @@ namespace Map.Rendering.Models
     /// <summary>
     /// ENGINE: a minimal reader for binary glTF 2.0 (.glb): the JSON chunk and the binary chunk, and accessors
     /// read out as flat arrays. Covers what MapModel needs: tightly packed accessors in the file's own buffer
-    /// (no external .bin, no sparse accessors, no byteStride).
+    /// (no external .bin, no sparse accessors, no byteStride). Public for games that read a static model of their own.
     /// </summary>
-    internal sealed class GlbReader
+    public sealed class GlbReader
     {
         public readonly JObject Json;
         private readonly byte[] bin;
