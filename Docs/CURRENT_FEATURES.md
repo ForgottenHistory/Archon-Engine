@@ -268,7 +268,7 @@ This document lists all implemented features in the Archon Engine organized by c
   - **Mesh** - Triangle strip geometry with runtime style updates (resolution-independent smooth borders)
   - **Pixelated** - BorderMask pixel-perfect borders (retro aesthetic, 1-pixel precision)
 - **Static Geometry + Dynamic Appearance** - Pre-compute geometry once, update colors/styles at runtime
-- **Border Classification** - Automatic country vs province border detection based on ownership
+- **Border Classification** - Automatic country vs province border detection based on ownership; a game classifier (`IBorderClassifier`) names its own classes, and `BorderComputeDispatcher.ReclassifyBorders(provinces)` runs it again when the game's rule changes for some provinces (not only ownership), rebuilding only the arcs whose class changed with mesh borders. A class may name its own line shader (`shader:` in the visual style, built on `BorderMeshCore.hlsl`), e.g. an animated line
 - **BorderMask Texture** - R8 sparse mask for pixel-perfect borders and early-out optimization
 - **Province Selection** - Sub-millisecond province selection via texture lookup (no raycasting)
 - **Map Texture Management** - Coordinated texture system (~60MB VRAM for 5632×2048 map)

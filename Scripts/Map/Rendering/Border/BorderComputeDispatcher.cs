@@ -468,6 +468,20 @@ namespace Map.Rendering
         }
 
         /// <summary>
+        /// Run the border classifier (MapRendererRegistry.BorderClassifier) again for these provinces' borders, for
+        /// a game whose classes depend on more than ownership (a game rule that changed for them). Renderers that can
+        /// update part of the map (MeshGeometry) rebuild only the arcs whose class changed; the rest rebuild all.
+        /// </summary>
+        public void ReclassifyBorders(ushort[] provinces)
+        {
+            if (provinces == null || provinces.Length == 0 || borderMode == BorderMode.None) return;
+            if (GetActiveBorderRenderer() is IIncrementalBorderRenderer incremental)
+                incremental.UpdateProvinces(provinces);
+            else
+                DetectBorders();
+        }
+
+        /// <summary>
         /// Indexed border update: queues compute shader dispatch into a CommandBuffer
         /// for only pixels of changed provinces + neighbors. Non-blocking.
         /// Falls back to full DetectBorders if indexed support not available.
