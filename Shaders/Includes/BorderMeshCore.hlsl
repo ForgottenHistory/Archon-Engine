@@ -56,6 +56,11 @@ struct Varyings
     float2 mapUV : TEXCOORD2;
 };
 
+// Share of the camera distance a strip is pulled toward the camera for its depth test (see ArchonBorderMeshVert)
+#ifndef ARCHON_BORDER_DEPTH_PULL
+#define ARCHON_BORDER_DEPTH_PULL 0.01
+#endif
+
 float TerrainHeight(float3 posWS)
 {
     float2 terrainUV = (posWS.xz - _MapWorldBounds.xy) / _MapWorldBounds.zw;
@@ -93,10 +98,19 @@ Varyings ArchonBorderMeshVert(Attributes input)
     // and fade above) but do not move.
     posWS.xz += input.normalOS.xz * halfWidth * (input.uv.y * 2.0 - 1.0);
     posWS.y = TerrainHeight(posWS);
+    output.mapUV = ArchonWorldToMapUV(posWS, _MapWorldBounds);
+
+    // Depth: the strip is depth-tested against the terrain (ZTest LEqual), so a hill hides the lines behind it
+    // rather than them showing through as if under the map. It is pulled toward the camera along the view ray
+    // (no move on screen) by a share of the distance, so it never sinks into the terrain it lies on where the
+    // tessellated surface and the strip's own height samples differ.
+    float3 toCamera = unity_OrthoParams.w > 0.5
+        ? -GetViewForwardDir() * length(GetCameraPositionWS() - posWS)
+        : GetCameraPositionWS() - posWS;
+    posWS += toCamera * ARCHON_BORDER_DEPTH_PULL;
 
     output.positionCS = TransformWorldToHClip(posWS);
     output.uv = input.uv.xy;
-    output.mapUV = ArchonWorldToMapUV(posWS, _MapWorldBounds);
     output.fade = (_BorderFade.y > _BorderFade.x)
         ? smoothstep(_BorderFade.x, _BorderFade.y, screenPxPerMapPx)
         : 1.0;
