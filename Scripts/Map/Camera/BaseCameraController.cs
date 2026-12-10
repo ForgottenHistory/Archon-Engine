@@ -65,6 +65,13 @@ namespace Map.CameraControllers
         [Tooltip("Threshold for switching between province/country labels")]
         public float labelSwitchZoomThreshold = 2.5f;
 
+        /// <summary>The map's size in map pixels (set by the engine before Initialize), for settings given in map
+        /// px (MapCameraStyle). Zero when unknown.</summary>
+        public Vector2Int MapPixelSize { get; set; }
+
+        /// <summary>World units per map pixel (from the map plane and MapPixelSize), 0 when unknown.</summary>
+        protected float WorldPerMapPx => MapPixelSize.x > 0 && actualMapWidth > 0f ? actualMapWidth / MapPixelSize.x : 0f;
+
         // Protected state accessible to derived classes
         protected float currentFogOfWarDisable = 0f;
         protected float targetFogOfWarDisable = 0f;
@@ -188,25 +195,52 @@ namespace Map.CameraControllers
         /// </summary>
         public static bool ScrollCaptured;
 
+        // Injected input (tools and tests, e.g. the debug bridge's camera command): wheel notches and a held pan, as
+        // if from the player, so a routine can be run the same way every time
+        private float injectedScroll;
+        private Vector2? injectedCursor;
+        private Vector3 injectedPan;
+        private float injectedPanSeconds;
+
+        /// <summary>Turn the wheel by notches (positive = in, as the wheel turned away from the player), with the
+        /// pointer at a fraction of the screen (0..1 from the bottom left; null = where the mouse is).</summary>
+        public void InjectWheel(float notches, Vector2? screenFraction = null)
+        {
+            injectedScroll += notches * 0.1f;
+            injectedCursor = screenFraction;
+        }
+
+        /// <summary>Hold a pan direction (x east, z north; each -1, 0 or 1) for seconds, as the arrow keys do.</summary>
+        public void InjectPan(Vector3 direction, float seconds)
+        {
+            injectedPan = direction;
+            injectedPanSeconds = seconds;
+        }
+
         void HandleZoom()
         {
             if (ScrollCaptured) return;
-            float scrollDelta = Input.GetAxis("Mouse ScrollWheel");
+            float scrollDelta = Input.GetAxis("Mouse ScrollWheel") + injectedScroll;
+            Vector2? cursor = injectedCursor;
+            injectedScroll = 0f;
+            injectedCursor = null;
 
             if (scrollDelta != 0 && mapCamera != null)
             {
                 float oldZoom = targetZoom;
-                targetZoom -= scrollDelta * zoomSpeed;  // Scroll up = zoom out (lower zoom value = further distance)
-                targetZoom = Mathf.Clamp(targetZoom, minZoom, maxZoom);
+                targetZoom = Mathf.Clamp(ZoomAfterScroll(targetZoom, scrollDelta), minZoom, maxZoom);
 
                 // Zoom to cursor
                 if (zoomToCursor && oldZoom != targetZoom)
                 {
-                    Vector3 mousePos = Input.mousePosition;
+                    Vector3 mousePos = cursor is Vector2 f
+                        ? new Vector3(f.x * Screen.width, f.y * Screen.height, 0f) : Input.mousePosition;
                     Vector3 worldPosBefore = GetWorldPositionAtMouse(mousePos);
 
                     // Derived classes handle zoom application differently
-                    float zoomRatio = GetZoomRatio(targetZoom, currentZoom);
+                    // against the target before this notch (the focus is the target): quick notches each scale
+                    // about the cursor once, instead of again from the drawn zoom
+                    float zoomRatio = GetZoomRatio(targetZoom, oldZoom);
 
                     Vector3 offset = (worldPosBefore - GetCameraFocusPoint()) * (1f - zoomRatio);
                     targetPosition += new Vector3(offset.x, 0, offset.z);
@@ -275,10 +309,7 @@ namespace Map.CameraControllers
             }
 
             if (moveDirection != Vector3.zero)
-            {
-                float speedMultiplier = GetZoomSpeedMultiplier();
-                targetPosition += moveDirection.normalized * edgeScrollSpeed * speedMultiplier * Time.deltaTime;
-            }
+                targetPosition += PanVelocity(moveDirection, edgeScrollSpeed) * Time.deltaTime;
         }
 
         void HandleArrowKeys()
@@ -305,11 +336,14 @@ namespace Map.CameraControllers
                 moveDirection.z = 1;
             }
 
-            if (moveDirection != Vector3.zero)
+            if (injectedPanSeconds > 0f)
             {
-                float speedMultiplier = GetZoomSpeedMultiplier();
-                targetPosition += moveDirection.normalized * arrowKeySpeed * speedMultiplier * Time.deltaTime;
+                moveDirection = injectedPan;
+                injectedPanSeconds -= Time.unscaledDeltaTime;
             }
+
+            if (moveDirection != Vector3.zero)
+                targetPosition += PanVelocity(moveDirection, arrowKeySpeed) * Time.deltaTime;
         }
 
         /// <summary>
@@ -351,7 +385,7 @@ namespace Map.CameraControllers
             }
         }
 
-        void UpdateFogOfWarZoomLevel()
+        protected void UpdateFogOfWarZoomLevel()
         {
             if (disableFogOfWarAboveZoom <= 0f) return;
 
@@ -392,12 +426,14 @@ namespace Map.CameraControllers
                 camPos.x -= actualMapWidth;
                 mapCamera.transform.position = camPos;
                 targetPosition.x -= actualMapWidth;
+                OnWrapped(-actualMapWidth);
             }
             else if (camPos.x < -halfWidth)
             {
                 camPos.x += actualMapWidth;
                 mapCamera.transform.position = camPos;
                 targetPosition.x += actualMapWidth;
+                OnWrapped(actualMapWidth);
             }
         }
 
@@ -439,10 +475,28 @@ namespace Map.CameraControllers
             currentZoom = targetZoom;
             zoomVelocity = 0f;
             positionVelocity = Vector3.zero;
+            SnapToTarget();
+        }
+
+        /// <summary>Put the drawn camera where its target is at once (LookAt instant): zoom already set.</summary>
+        protected virtual void SnapToTarget()
+        {
             ApplyZoom(currentZoom);
             mapCamera.transform.position = targetPosition;
             ApplySmoothMovement();   // perspective: places the camera around the focus
         }
+
+        /// <summary>The target zoom after the wheel turned by scrollDelta (Input "Mouse ScrollWheel": 0.1 a notch,
+        /// positive away from the player = in). Clamped by the caller.</summary>
+        protected virtual float ZoomAfterScroll(float zoom, float scrollDelta) => zoom - scrollDelta * zoomSpeed;
+
+        /// <summary>World velocity of a key or screen edge pan in direction (x east, z north; each -1, 0 or 1), from
+        /// the controller's speed setting for that input.</summary>
+        protected virtual Vector3 PanVelocity(Vector3 direction, float speed) =>
+            direction.normalized * speed * GetZoomSpeedMultiplier();
+
+        /// <summary>The view wrapped around the map horizontally by dx world units (camera and target moved).</summary>
+        protected virtual void OnWrapped(float dx) { }
 
         /// <summary>Map coordinates (0..1, v = 0 at the map's top row, like map pixels / map size) to world.</summary>
         public Vector3 MapUVToWorld(Vector2 uvFromTop)

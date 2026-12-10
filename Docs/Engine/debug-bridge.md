@@ -58,6 +58,7 @@ when the file is written. A request still unanswered after `DebugBridge.Timeout`
 | `advance N [hours]` | runs N days (or hours) at `DebugBridge.AdvanceSpeed`, then pauses; answers with the new date |
 | `log [N] [all\|warnings\|errors]` | the last N log lines (default: 30 warnings and errors), exceptions with the top of their stack |
 | `screenshot [path]` | the game view to a PNG (default `Temp/bridge_screenshot.png`), answers with the path |
+| `camera [wheel N [FX FY] \| pan left\|right\|up\|down S \| record PATH \| mark TEXT \| stop]` | the drawn map camera (look-at point and height in map px, pitch, fov, zoom); injected input through `BaseCameraController.InjectWheel` / `InjectPan` (wheel notches, + = in, the pointer at a screen fraction; a pan held for S seconds), so a camera routine gets the same inputs every run; `record` writes the drawn camera every frame to a TSV (t, phase, camera x y z, look-at x y z: map px, z north from the bottom edge), `mark` names the phase |
 | `lookat [X Y \| province ID] [zoom] [now]` | centres the map camera on a map pixel (row 0 = top) or a province, optionally at a zoom (the camera controller's value: small = close); `now` jumps instead of gliding. Alone: where the camera looks and its zoom |
 
 `advance` runs the clock as a player would, at a high speed, instead of stepping ticks directly, so every

@@ -9,6 +9,7 @@ using Map.Rendering;
 using Map.Rendering.Border;
 using Map.Rendering.Labels;
 using Map.Rendering.Atmosphere;
+using Map.CameraControllers;
 using Map.Rendering.DayNight;
 using Newtonsoft.Json.Linq;
 
@@ -77,6 +78,12 @@ namespace Archon.Engine.Map
     /// from the far view; left out, they start where the cloud banks are fully gone, cloudZoom's second value) and
     /// maskVisible (false: no masked clouds, whatever the game paints).
     ///
+    /// Optional camera section (the perspective map camera's movement, MapCameraStyle; without it the camera keeps
+    /// its inspector settings). Map px, see MapCameraStyle for each field:
+    ///
+    ///     camera: { height: [40.5, 2990.5], backOffset: 30, fov: 45, zoomStep: [35, 5.68e-5, 1.9], follow: 9.55,
+    ///               panSpeed: 1.28, panVertical: 0.6, outside: 200 }
+    ///
     /// Label sizes: font size in map px (maxHeight), minScreenHeight in screen px, shadowOffset and
     /// maxGap as fractions of the font size; fade = [visible below, hidden above] screen px per map px.
     ///
@@ -134,6 +141,7 @@ namespace Archon.Engine.Map
                 ? ParseLabels(regionLabels, source, MapLabelStyles.DefaultRegion()) : null);
             MapAtmosphereStyles.Set(ParseAtmosphere(root["atmosphere"] as JObject, source));
             MapDayNightStyles.Set(ParseDayNight(root["dayNight"] as JObject, source));
+            MapCameraStyles.Set(ParseCamera(root["camera"] as JObject, source));
 
             if (!(root["parameters"] is JObject parameters)) return 0;
 
@@ -362,6 +370,31 @@ namespace Archon.Engine.Map
             s.MaskZoomIn = Vector2Field(e, "maskZoomIn", s.MaskZoomIn, source);
             s.MaskWind = Vector2Field(e, "maskWind", s.MaskWind, source);
             s.MaskZoom = Vector2Field(e, "maskZoom", s.MaskZoom, source);
+            return s;
+        }
+
+        // ===== Camera =====
+
+        private static MapCameraStyle ParseCamera(JObject e, string source)
+        {
+            if (e == null) return null; // opt-in: no "camera" section, the camera keeps its inspector settings
+            var s = new MapCameraStyle();
+            s.Height = Vector2Field(e, "height", s.Height, source);
+            if (IsNumber(e["backOffset"])) s.BackOffset = (float)e["backOffset"];
+            if (IsNumber(e["fov"])) s.Fov = (float)e["fov"];
+            if (e["zoomStep"] is JArray step && step.Count == 3 && IsNumber(step[0]) && IsNumber(step[1]) && IsNumber(step[2]))
+                s.ZoomStep = new Vector3((float)step[0], (float)step[1], (float)step[2]);
+            else if (e["zoomStep"] != null)
+                ArchonLogger.LogError($"{source}: camera.zoomStep: expected [near, growth, power]", Subsystem);
+            if (IsNumber(e["follow"])) s.Follow = (float)e["follow"];
+            if (IsNumber(e["panSpeed"])) s.PanSpeed = (float)e["panSpeed"];
+            if (IsNumber(e["panVertical"])) s.PanVertical = (float)e["panVertical"];
+            if (IsNumber(e["outside"])) s.Outside = (float)e["outside"];
+            if (s.Height.x <= 0f || s.Height.y <= s.Height.x)
+            {
+                ArchonLogger.LogError($"{source}: camera.height must be [lowest > 0, highest > lowest]", Subsystem);
+                s.Height = new MapCameraStyle().Height;
+            }
             return s;
         }
 

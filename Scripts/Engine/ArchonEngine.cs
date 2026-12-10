@@ -793,6 +793,8 @@ namespace Engine
             CameraController = FindAnyObjectByType<BaseCameraController>();
             if (CameraController != null)
             {
+                if (textureManager != null)
+                    CameraController.MapPixelSize = new Vector2Int(textureManager.MapWidth, textureManager.MapHeight);
                 CameraController.Initialize();
                 if (LogProgress)
                     ArchonLogger.Log($"ArchonEngine: Camera controller initialized ({CameraController.GetType().Name})", "map_initialization");
