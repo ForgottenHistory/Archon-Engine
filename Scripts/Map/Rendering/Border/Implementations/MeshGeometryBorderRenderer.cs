@@ -14,6 +14,10 @@ namespace Map.Rendering.Border
     /// </summary>
     public class MeshGeometryBorderRenderer : BorderRendererBase, IBorderHighlightOutline, IBorderArcSource, IIncrementalBorderRenderer
     {
+        private MeshRenderer mapPlaneRenderer;
+        private float appliedHeightScale = float.NaN;
+        private float terrainBaseEdge = float.NaN;
+
         public override string RendererId => "MeshGeometry";
         public override string DisplayName => "Mesh Geometry (3D)";
         public override bool RequiresPerFrameUpdate => true;
@@ -98,19 +102,50 @@ namespace Map.Rendering.Border
 
         private void SetupMeshRenderer(BorderMeshRenderer renderer)
         {
-            var mr = context.MapPlaneTransform != null ? context.MapPlaneTransform.GetComponent<MeshRenderer>() : null;
+            var mr = MapPlaneRenderer();
             if (mr != null)
                 renderer.SetMapWorldBounds(mr.bounds.min, mr.bounds.size);
+            appliedHeightScale = GetTerrainHeightScale();
             if (textureManager.HeightmapTexture != null)
-                renderer.SetHeightmapParams(textureManager.HeightmapTexture, GetTerrainHeightScale());
+                renderer.SetHeightmapParams(textureManager.HeightmapTexture, appliedHeightScale);
+        }
+
+        private MeshRenderer MapPlaneRenderer()
+        {
+            if (mapPlaneRenderer == null && context.MapPlaneTransform != null)
+                mapPlaneRenderer = context.MapPlaneTransform.GetComponent<MeshRenderer>();
+            return mapPlaneRenderer;
         }
 
         private float GetTerrainHeightScale()
         {
-            var mr = context.MapPlaneTransform != null ? context.MapPlaneTransform.GetComponent<MeshRenderer>() : null;
+            var mr = MapPlaneRenderer();
             if (mr != null && mr.sharedMaterial != null && mr.sharedMaterial.HasProperty("_HeightScale"))
                 return mr.sharedMaterial.GetFloat("_HeightScale");
             return 10f;
+        }
+
+        /// <summary>
+        /// The strips are lifted onto the terrain with the map material's _HeightScale. That value can change after
+        /// the borders are set up (a visual style applied at startup or hot reloaded); strips left at the old height
+        /// sink under the terrain on slopes (the outline breaks up) or float above it. Re-applied when it changes.
+        /// </summary>
+        private void SyncHeightScale()
+        {
+            // the terrain's tessellation: strips stay above its flat stretches (BorderMeshCore TerrainSurfaceCeiling)
+            if (float.IsNaN(terrainBaseEdge)) terrainBaseEdge = BorderMeshRenderer.BaseEdgeLength(MapPlaneRenderer());
+            var tess = BorderMeshRenderer.TerrainTessellationOf(MapPlaneRenderer(), terrainBaseEdge);
+            meshRenderer.SetTerrainTessellation(tess);
+            secondaryRenderer?.SetTerrainTessellation(tess);
+            highlightRenderer?.SetTerrainTessellation(tess);
+
+            float scale = GetTerrainHeightScale();
+            if (Mathf.Approximately(scale, appliedHeightScale) || textureManager.HeightmapTexture == null) return;
+            appliedHeightScale = scale;
+            var heightmap = textureManager.HeightmapTexture;
+            meshRenderer.SetHeightmapParams(heightmap, scale);
+            secondaryRenderer?.SetHeightmapParams(heightmap, scale);
+            highlightRenderer?.SetHeightmapParams(heightmap, scale);
         }
 
         private void Classify()
@@ -171,6 +206,7 @@ namespace Map.Rendering.Border
         public override void OnRenderFrame()
         {
             if (meshRenderer == null) return;
+            SyncHeightScale();
             // Visual style data file reloaded: restyle without touching geometry
             if (appliedStyleVersion != BorderClassStyles.Version && meshGenerator.Meshes.Count > 0)
                 ApplyStyles();
@@ -244,6 +280,12 @@ namespace Map.Rendering.Border
             ApplyHighlightStyle();
         }
 
+        // Outline loops get their junction corners rounded (BorderGraph.RoundCorners): the arcs' end stubs within
+        // this many px of a junction are dropped, then the corner is cut (at most this far along each side, halving)
+        private const float OutlineStubRadius = 1.6f;
+        private const float OutlineCornerCut = 1.2f;
+        private const int OutlineCornerIterations = 3;
+
         /// <summary>members: every province in the set (only their arcs can be on its outline); inSet: membership test.</summary>
         private List<(BorderArc, int)> OutlineChains(IEnumerable<ushort> members, System.Func<ushort, bool> inSet)
         {
@@ -268,8 +310,11 @@ namespace Map.Rendering.Border
             // out of every corner; corners are joined like any other bend in the strip
             var arcs = new List<(BorderArc, int)>();
             int open = 0;
-            foreach (var loop in ChainArcs(outlineArcs))
+            foreach (var (loop, junctions) in ChainArcs(outlineArcs))
             {
+                // the loop's junctions rounded (no hard corners or end stubs where its arcs meet)
+                if (loop.Closed)
+                    loop.Points = BorderGraph.RoundCorners(loop.Points, junctions, OutlineStubRadius, OutlineCornerCut, OutlineCornerIterations);
                 arcs.Add((loop, 0));
                 if (!loop.Closed) open++;
             }
@@ -289,7 +334,7 @@ namespace Map.Rendering.Border
         /// their start (the normal case for an outline). Where the outline touches itself at a
         /// point (4 arcs meet), any continuation is fine: every arc is still used exactly once.
         /// </summary>
-        private static List<BorderArc> ChainArcs(List<BorderArc> arcs)
+        private static List<(BorderArc, List<int>)> ChainArcs(List<BorderArc> arcs)
         {
             var byEnd = new Dictionary<Vector2Int, List<int>>();
             for (int i = 0; i < arcs.Count; i++)
@@ -301,14 +346,15 @@ namespace Map.Rendering.Border
             }
 
             var used = new bool[arcs.Count];
-            var result = new List<BorderArc>();
+            var result = new List<(BorderArc, List<int>)>();
             for (int s = 0; s < arcs.Count; s++)
             {
                 if (used[s] || arcs[s].Points.Length < 2) continue;
                 used[s] = true;
-                if (arcs[s].Closed) { result.Add(arcs[s]); continue; }
+                if (arcs[s].Closed) { result.Add((arcs[s], null)); continue; }
 
                 var pts = new List<Vector2>(arcs[s].Points);
+                var junctions = new List<int> { 0 };   // where arcs meet: the start, then every join
                 Vector2Int startKey = EndKey(pts[0]);
                 while (true)
                 {
@@ -321,6 +367,7 @@ namespace Map.Rendering.Border
                             if (!used[c]) { next = c; break; }
                     if (next < 0) break;
                     used[next] = true;
+                    junctions.Add(pts.Count - 1);
 
                     // Append without repeating the shared point, reversing the arc if needed
                     var np = arcs[next].Points;
@@ -332,7 +379,8 @@ namespace Map.Rendering.Border
 
                 bool closed = pts.Count > 3 && EndKey(pts[pts.Count - 1]) == startKey;
                 if (closed) pts[pts.Count - 1] = pts[0]; // closed polylines repeat the first point exactly
-                result.Add(new BorderArc { Closed = closed, Points = pts.ToArray() });
+                if (!closed) junctions.Add(pts.Count - 1);
+                result.Add((new BorderArc { Closed = closed, Points = pts.ToArray() }, junctions));
             }
             return result;
         }

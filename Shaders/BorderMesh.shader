@@ -26,6 +26,7 @@ Shader "Archon/BorderMesh"
         _BorderFade ("Fade (screen px per map px: hidden at x, visible at y)", Vector) = (0, 0, 0, 0)
         _HeightmapTexture ("Heightmap", 2D) = "gray" {}
         _HeightScale ("Height Scale", Float) = 10.0
+        _TerrainTessellation ("Terrain Tessellation (edge, factor, min, max distance)", Vector) = (0, 0, 0, 0)
     }
 
     SubShader

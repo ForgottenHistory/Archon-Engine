@@ -257,6 +257,62 @@ namespace Map.Rendering.Border
             return pts.ToArray();
         }
 
+        /// <summary>
+        /// Round the corners of a closed polyline (last point repeats the first) at the given point indices, leaving
+        /// the rest as it is. Arcs chained into a loop (an outline) keep each arc's pinned junction ends, so every
+        /// junction is a hard corner with the arcs' pixel-grid end stubs on it: points within stubRadius of a corner
+        /// are dropped, then the corner is cut iterations times (cuts at most maxCut px along each side, halving).
+        /// </summary>
+        public static Vector2[] RoundCorners(Vector2[] loop, IList<int> corners, float stubRadius, float maxCut, int iterations)
+        {
+            if (loop == null || loop.Length < 4 || corners == null || corners.Count == 0) return loop;
+            int n = loop.Length - 1;
+            var isCorner = new bool[n];
+            foreach (int c in corners) isCorner[((c % n) + n) % n] = true;
+
+            // Drop the stubs: non-corner points within stubRadius of a corner
+            var pts = new List<Vector2>(n);
+            var flags = new List<bool>(n);
+            for (int i = 0; i < n; i++)
+            {
+                if (!isCorner[i])
+                {
+                    bool nearCorner = false;
+                    for (int k = 1; k <= 3 && !nearCorner; k++)
+                    {
+                        int a = (i - k + n) % n, b = (i + k) % n;
+                        if (isCorner[a] && Vector2.Distance(loop[a], loop[i]) < stubRadius) nearCorner = true;
+                        if (isCorner[b] && Vector2.Distance(loop[b], loop[i]) < stubRadius) nearCorner = true;
+                    }
+                    if (nearCorner) continue;
+                }
+                pts.Add(loop[i]);
+                flags.Add(isCorner[i]);
+            }
+            if (pts.Count < 3) return loop;
+
+            // Cut each corner: it becomes two points, both corners for the next (smaller) cut
+            float cut = maxCut;
+            for (int it = 0; it < iterations; it++, cut *= 0.5f)
+            {
+                var np = new List<Vector2>(pts.Count + 8);
+                var nf = new List<bool>(pts.Count + 8);
+                int m = pts.Count;
+                for (int i = 0; i < m; i++)
+                {
+                    if (!flags[i]) { np.Add(pts[i]); nf.Add(false); continue; }
+                    Vector2 p = pts[(i - 1 + m) % m], c = pts[i], q = pts[(i + 1) % m];
+                    Vector2 toP = p - c, toQ = q - c;
+                    np.Add(c + toP.normalized * Mathf.Min(cut, 0.25f * toP.magnitude)); nf.Add(true);
+                    np.Add(c + toQ.normalized * Mathf.Min(cut, 0.25f * toQ.magnitude)); nf.Add(true);
+                }
+                pts = np;
+                flags = nf;
+            }
+            pts.Add(pts[0]);
+            return pts.ToArray();
+        }
+
         private static List<Vector2> ChaikinOpen(List<Vector2> p)
         {
             var r = new List<Vector2>(p.Count * 2) { p[0] };

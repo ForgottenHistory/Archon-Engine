@@ -96,10 +96,17 @@ namespace Map.Rendering.Lines
             appliedStyleVersion = BorderClassStyles.Version;
         }
 
+        float terrainBaseEdge = float.NaN;
+        MeshRenderer plane;
+
         void LateUpdate()
         {
             if (meshRenderer == null || generator == null) return;
             if (appliedStyleVersion != BorderClassStyles.Version) ApplyStyle(); // style file reloaded
+            // the terrain's tessellation: lines stay above its flat stretches (BorderMeshCore TerrainSurfaceCeiling)
+            if (plane == null && mapPlane != null) plane = mapPlane.GetComponent<MeshRenderer>();
+            if (float.IsNaN(terrainBaseEdge)) terrainBaseEdge = BorderMeshRenderer.BaseEdgeLength(plane);
+            meshRenderer.SetTerrainTessellation(BorderMeshRenderer.TerrainTessellationOf(plane, terrainBaseEdge));
             meshRenderer.RenderBorders();
         }
 

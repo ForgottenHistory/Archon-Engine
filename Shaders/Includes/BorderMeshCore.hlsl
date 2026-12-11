@@ -33,6 +33,7 @@ CBUFFER_START(UnityPerMaterial)
     float _BorderScroll;
     float _HeightScale;
     float4 _MapWorldBounds;
+    float4 _TerrainTessellation; // terrain mesh: (base edge length in world, tessellation factor, factor min distance, max distance); x 0 = none
 CBUFFER_END
 
 // Engine border globals (from the visual style asset)
@@ -69,6 +70,30 @@ float TerrainHeight(float3 posWS)
     return (h - 0.5) * _HeightScale;
 }
 
+// The terrain is drawn as a tessellated mesh: between its vertices the surface is flat, so where the ground
+// curves upward (valley floors, the foot of a slope) it lies above the true height the strip samples, and the
+// strip would vanish under it. The flat surface can't rise above its vertices, which are all within one
+// triangle's span of the point: the highest ground there bounds it. Span = base edge / the same distance-based
+// tessellation factor the terrain uses.
+float TerrainSpan(float3 posWS)
+{
+    if (_TerrainTessellation.x <= 0.0) return 0.0;
+    float distance = length(GetCameraPositionWS() - posWS);
+    float t = saturate((distance - _TerrainTessellation.z) / max(_TerrainTessellation.w - _TerrainTessellation.z, 1e-3));
+    return _TerrainTessellation.x / max(lerp(_TerrainTessellation.y, 1.0, t), 1.0);
+}
+
+float TerrainSurfaceCeiling(float3 posWS, float span)
+{
+    float h = TerrainHeight(posWS);
+    if (span <= 0.0) return h;
+    float s = span * 0.75;
+    [unroll] for (int y = -1; y <= 1; y++)
+        [unroll] for (int x = -1; x <= 1; x++)
+            h = max(h, TerrainHeight(posWS + float3(x * s, 0, y * s)));
+    return h;
+}
+
 Varyings ArchonBorderMeshVert(Attributes input)
 {
     Varyings output;
@@ -98,6 +123,7 @@ Varyings ArchonBorderMeshVert(Attributes input)
     // and fade above) but do not move.
     posWS.xz += input.normalOS.xz * halfWidth * (input.uv.y * 2.0 - 1.0);
     posWS.y = TerrainHeight(posWS);
+    float lift = TerrainSurfaceCeiling(posWS, TerrainSpan(posWS)) - posWS.y;   // for the depth below
     output.mapUV = ArchonWorldToMapUV(posWS, _MapWorldBounds);
 
     // Depth: the strip is depth-tested against the terrain (ZTest LEqual), so a hill hides the lines behind it
@@ -110,6 +136,13 @@ Varyings ArchonBorderMeshVert(Attributes input)
     posWS += toCamera * ARCHON_BORDER_DEPTH_PULL;
 
     output.positionCS = TransformWorldToHClip(posWS);
+    // Depth only (the strip stays where it is on screen): as if it lay on the highest surface the tessellated
+    // terrain can have here, so the flat stretches of the terrain mesh never cover it
+    if (lift > 0.0)
+    {
+        float4 liftedCS = TransformWorldToHClip(posWS + float3(0, lift, 0));
+        output.positionCS.z = liftedCS.z / max(liftedCS.w, 1e-5) * output.positionCS.w;
+    }
     output.uv = input.uv.xy;
     output.fade = (_BorderFade.y > _BorderFade.x)
         ? smoothstep(_BorderFade.x, _BorderFade.y, screenPxPerMapPx)

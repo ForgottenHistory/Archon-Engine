@@ -32,6 +32,7 @@ namespace Map.Rendering
         private static readonly int MapWorldBoundsId = Shader.PropertyToID("_MapWorldBounds");
         private static readonly int HeightmapId = Shader.PropertyToID("_HeightmapTexture");
         private static readonly int HeightScaleId = Shader.PropertyToID("_HeightScale");
+        private static readonly int TerrainTessellationId = Shader.PropertyToID("_TerrainTessellation");
 
         private readonly Shader shader;
         private readonly Dictionary<string, Shader> customShaders = new Dictionary<string, Shader>();
@@ -41,6 +42,7 @@ namespace Map.Rendering
         private Vector4 mapWorldBounds;
         private Texture heightmap;
         private float heightScale;
+        private Vector4 terrainTessellation;
 
         public BorderMeshRenderer(int baseQueue = 2900)
         {
@@ -67,6 +69,49 @@ namespace Map.Rendering
         {
             if (heightmap != null) m.SetTexture(HeightmapId, heightmap);
             m.SetFloat(HeightScaleId, heightScale);
+            m.SetVector(TerrainTessellationId, terrainTessellation);
+        }
+
+        /// <summary>The terrain mesh's tessellation (TerrainTessellationOf), so strips stay above its flat stretches.</summary>
+        public void SetTerrainTessellation(Vector4 tessellation)
+        {
+            if (tessellation == terrainTessellation) return;
+            terrainTessellation = tessellation;
+            foreach (var m in materials.Values) m.SetVector(TerrainTessellationId, terrainTessellation);
+        }
+
+        /// <summary>
+        /// The map plane's terrain mesh as the border shader needs it: (longest base triangle edge in world units,
+        /// tessellation factor, factor min distance, max distance), from the plane's mesh and its material
+        /// (_TessellationFactor/_TessellationMinDistance/_TessellationMaxDistance); x 0 when it isn't tessellated.
+        /// baseEdge: BaseEdgeLength(plane), measured once.
+        /// </summary>
+        public static Vector4 TerrainTessellationOf(MeshRenderer plane, float baseEdge)
+        {
+            var m = plane != null ? plane.sharedMaterial : null;
+            if (m == null || baseEdge <= 0f || !m.HasProperty("_TessellationFactor")) return Vector4.zero;
+            float min = m.HasProperty("_TessellationMinDistance") ? m.GetFloat("_TessellationMinDistance") : 0f;
+            float max = m.HasProperty("_TessellationMaxDistance") ? m.GetFloat("_TessellationMaxDistance") : 1f;
+            return new Vector4(baseEdge, Mathf.Max(1f, m.GetFloat("_TessellationFactor")), min, max);
+        }
+
+        /// <summary>Longest triangle edge of the plane's mesh in world units (before tessellation).</summary>
+        public static float BaseEdgeLength(MeshRenderer plane)
+        {
+            var mf = plane != null ? plane.GetComponent<MeshFilter>() : null;
+            var mesh = mf != null ? mf.sharedMesh : null;
+            if (mesh == null || !mesh.isReadable) return 0f;
+            var v = mesh.vertices;
+            var t = mesh.triangles;
+            var scale = plane.transform.lossyScale;
+            float longest = 0f;
+            for (int i = 0; i + 2 < t.Length; i += 3)
+                for (int e = 0; e < 3; e++)
+                {
+                    Vector3 d = Vector3.Scale(v[t[i + e]] - v[t[i + (e + 1) % 3]], scale);
+                    longest = Mathf.Max(longest, d.magnitude);
+                }
+            return longest;
         }
 
         /// <summary>
