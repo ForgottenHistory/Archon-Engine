@@ -218,14 +218,15 @@ namespace Core.Loaders
         }
 
         /// <summary>
-        /// Check if a key looks like a date (e.g., "1444.11.11")
+        /// Check if a key looks like a date (e.g., "1444.11.11", or "-279.6.1" for 280 BC: astronomical years)
         /// </summary>
         public static bool IsDateKey(string key)
         {
             if (string.IsNullOrEmpty(key)) return false;
 
-            // Simple check: contains at least two dots and starts with digit
-            return key.Split('.').Length >= 3 && char.IsDigit(key[0]);
+            // Simple check: contains at least two dots and starts with a digit, or a minus and a digit
+            int first = key[0] == '-' ? 1 : 0;
+            return key.Length > first && char.IsDigit(key[first]) && key.Split('.').Length >= 3;
         }
 
         /// <summary>

@@ -549,12 +549,12 @@ namespace Core.Systems
 
         /// <summary>
         /// Start the clock at the scenario start date of these settings (00:00), so the clock and the
-        /// province history filter agree. No-op when the settings have no start date (StartYear 0), or
+        /// province history filter agree. No-op when the settings have no start date (HasStartDate off), or
         /// once time has run (a loaded save keeps its own date).
         /// </summary>
         public void ApplyStartDate(GameSettings settings)
         {
-            if (settings == null || settings.StartYear <= 0 || calendar == null || currentTick != 0) return;
+            if (settings == null || !settings.HasStartDate || calendar == null || currentTick != 0) return;
             SetGameTime(settings.StartYear, settings.StartMonth, settings.StartDay, 0);
         }
 

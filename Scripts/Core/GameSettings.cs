@@ -49,12 +49,17 @@ namespace Core
         }
 
         [Header("Scenario Start Date")]
-        [Tooltip("Scenario start date: the game clock starts here (00:00) and dated province history is applied up to it. 0 = no filtering, and the clock uses TimeManager's own start date")]
+        [Tooltip("Scenario start date: the game clock starts here (00:00) and dated province history is applied up to it. Years are astronomical: 0 = 1 BC, -279 = 280 BC")]
+        [SerializeField] private bool hasStartDate = false;
+        [Tooltip("Start year, astronomical (0 = 1 BC, -279 = 280 BC). Any year other than 0 counts as a start date even with Has Start Date off, so older settings keep theirs")]
         [SerializeField] private int startYear = 0;
         [SerializeField] private int startMonth = 1;
         [SerializeField] private int startDay = 1;
 
-        /// <summary>Start year for province history date filtering. 0 = no date filtering.</summary>
+        /// <summary>True when the settings give a start date: the clock starts there and dated province history is
+        /// applied up to it. Without one, the clock keeps TimeManager's own date and history is used as-is.</summary>
+        public bool HasStartDate => hasStartDate || startYear != 0;
+        /// <summary>Start year, astronomical (0 = 1 BC, negative = BC). Only meaningful when HasStartDate.</summary>
         public int StartYear => startYear;
         /// <summary>Start month (1-12).</summary>
         public int StartMonth => startMonth;

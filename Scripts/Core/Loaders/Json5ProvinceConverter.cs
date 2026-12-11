@@ -116,14 +116,11 @@ namespace Core.Loaders
             // Apply dated historical events up to configured start date
             // Province files can have dated entries: "1442.1.1": { owner: "QOM" }
             // Only events before the start date are applied.
-            // StartYear == 0 means no date filtering (use all data as-is).
+            // Without a start date there is no filtering (use all data as-is).
             var settings = GameSettings.Instance;
-            int sy = settings?.StartYear ?? 0;
-            int sm = settings?.StartMonth ?? 1;
-            int sd = settings?.StartDay ?? 1;
-            JObject effectiveState = sy > 0
-                ? ApplyHistoricalEventsToStartDate(json, sy, sm, sd)
-                : json; // No date filtering — use raw json as-is
+            JObject effectiveState = settings != null && settings.HasStartDate
+                ? ApplyHistoricalEventsToStartDate(json, settings.StartYear, settings.StartMonth, settings.StartDay)
+                : json;
 
             // Extract province data from EFFECTIVE state (after applying historical events)
             // ENGINE layer only parses generic fields (provinceID, owner, controller)
