@@ -322,7 +322,14 @@ a list rebuilt under the pointer), follows the pointer at `Offset`, flips to the
 edges, hidden while a mouse button is held. Delays are presentation throttles in real time.
 
 **Game hooks**: `Tooltips.Format` turns the game's markup into rich text; `Tooltips.WorldText(screenPos)` gives a
-tooltip when the pointer is over no UI at all (the map), shown after `WorldDelay` once the pointer rests.
+tooltip when the pointer is over no UI at all (the map), shown after `WorldDelay` over the world; it then follows the
+pointer and is worked out again wherever the pointer moves.
+
+**Delayed part**: what follows `Tooltips.MoreMark` in a tooltip's raw text (with the line break before it) shows only
+after `MoreDelay` (1 s) on the element, or with the pointer resting over the world (moving more than
+`WorldMoveTolerance` starts it again): extra detail and hints, behind a separator line, that would crowd the tooltip
+at a glance ([log](../Log/2026/12/11/1-tooltip-delayed-part.md)). `TooltipLayer.PointerOverride` puts the pointer
+somewhere else for a test (the bridge's `hover`).
 
 **Inline icons**: `Format` may put `Tooltips.IconMark(name)` in the text; `Tooltips.Icon(name)` gives its texture
 (null: left out). Text with icons or several lines is laid out as a row per line (`archon-tooltip-row`) of text runs

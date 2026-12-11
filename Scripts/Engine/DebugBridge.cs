@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
@@ -323,6 +324,17 @@ namespace Engine
                     if (Time.realtimeSinceStartup > until) { r.Fail("the screenshot was not written"); return true; }
                     return false;
                 });
+            });
+            Register("hover", "hover [FX FY | off]: the tooltip layer's pointer at a screen fraction (0 0 = bottom left) instead of the mouse, for a screenshot of a tooltip; off gives it back", r =>
+            {
+                var a = r.Args.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (a.Length == 0) { r.Reply(Utils.TooltipLayer.PointerOverride is Vector2 p ? $"pointer at {p.x / Screen.width:0.###} {p.y / Screen.height:0.###}" : "the mouse"); return; }
+                if (a[0] == "off") { Utils.TooltipLayer.PointerOverride = null; r.Reply("the mouse"); return; }
+                if (a.Length < 2 || !float.TryParse(a[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float fx)
+                    || !float.TryParse(a[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float fy))
+                { r.Fail("hover FX FY | off"); return; }
+                Utils.TooltipLayer.PointerOverride = new Vector2(fx * Screen.width, fy * Screen.height);
+                r.Reply($"pointer at {fx} {fy}");
             });
             DebugBridgeMapCommands.Register();
         }

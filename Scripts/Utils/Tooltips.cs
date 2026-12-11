@@ -21,6 +21,10 @@ namespace Utils
     ///
     /// Inline icons: formatted text may hold <see cref="IconStart"/> name <see cref="IconEnd"/>; the layer draws
     /// <see cref="Icon"/>(name) there at the texture's size, in the line (text without icons is one label).
+    ///
+    /// More: what follows <see cref="MoreMark"/> in a tooltip's text (before formatting) shows only once the pointer
+    /// has stayed <see cref="TooltipLayer.MoreDelay"/> on the element, or rested over the world: extra detail and
+    /// hints that would crowd the tooltip at a glance. The line break before the mark is dropped with it.
     /// </summary>
     public static class Tooltips
     {
@@ -38,15 +42,22 @@ namespace Utils
         /// <summary>Marks an inline icon in formatted text: IconStart, the icon's name, IconEnd.</summary>
         public const char IconStart = '\uE000', IconEnd = '\uE001';
 
+        /// <summary>Marks where a tooltip's delayed part starts (raw text, see the class notes).</summary>
+        public const char MoreMark = '\uE002';
+
         /// <summary>The texture of an inline icon by name (null: left out).</summary>
         public static Func<string, Texture2D> Icon;
+
+        /// <summary>The size an inline icon is drawn at, in panel pixels, by name and texture (null, or a zero size:
+        /// the texture's own).</summary>
+        public static Func<string, Texture2D, Vector2> IconSize;
 
         /// <summary>The marked form of an icon, for Format to put in the text.</summary>
         public static string IconMark(string name) => IconStart + name + IconEnd;
 
         /// <summary>The tooltip when the pointer is over no UI: given the pointer's screen position (pixels, origin
         /// bottom left, as Input.mousePosition), the text, or null/empty for none. Shown after the layer's world delay
-        /// and kept up to date while it stays up.</summary>
+        /// and worked out again as the pointer moves (it follows the pointer) and while it stays up.</summary>
         public static Func<Vector2, string> WorldText;
 
         /// <summary>The GAME says whether tooltip text may be worked out this frame (text functions read game
@@ -60,6 +71,7 @@ namespace Utils
         {
             Format = null;
             Icon = null;
+            IconSize = null;
             WorldText = null;
         }
 
@@ -111,13 +123,22 @@ namespace Utils
     {
         /// <summary>Seconds of hovering a UI element before its tooltip shows.</summary>
         public float Delay = 0.2f;
-        /// <summary>Seconds of resting over the world (no UI) before <see cref="Tooltips.WorldText"/> shows.</summary>
+        /// <summary>Seconds over the world (no UI) before <see cref="Tooltips.WorldText"/> shows; it then follows
+        /// the pointer, worked out again where it moves.</summary>
         public float WorldDelay = 0.5f;
+        /// <summary>Seconds on an element, or resting over the world, before a tooltip's part after
+        /// <see cref="Tooltips.MoreMark"/> shows.</summary>
+        public float MoreDelay = 1f;
+        /// <summary>Test aid: the pointer's screen position used instead of the mouse's (null: the mouse).</summary>
+        public static Vector2? PointerOverride;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetOverride() => PointerOverride = null;
         /// <summary>How often a live tooltip (and the world one) is worked out again while it stays up.</summary>
         public float RefreshSeconds = 0.25f;
         /// <summary>The tooltip's corner from the pointer, in panel pixels.</summary>
         public Vector2 Offset = new Vector2(18f, 18f);
-        /// <summary>How far the pointer may move over the world before the world tooltip starts its delay again.</summary>
+        /// <summary>How far the pointer may move over the world and still count as resting (for the delayed part).</summary>
         public float WorldMoveTolerance = 4f;
 
         /// <summary>The layer's root (full screen, never picked): for the game's font and stylesheets.</summary>
@@ -135,7 +156,10 @@ namespace Utils
         Func<string> ownerText;
         bool ownerLive, world, shown;
         float hoverStart, nextRefresh;
-        Vector2 worldAnchor;
+        Vector2 worldAnchor, worldLast;
+        float moreStart;              // when the pointer came to rest on what the tooltip shows (for the delayed part)
+        string raw;                   // the text last given to Show, before cutting and formatting
+        bool moreHidden;              // raw has a delayed part not shown yet
         string text;
         int revealFrame = -1;         // the label shows from this frame on, once laid out at its new size
 
@@ -193,9 +217,9 @@ namespace Utils
         {
             var panel = Root?.panel;
             if (panel == null) return;
-            Vector2 mouse = Input.mousePosition;
+            Vector2 mouse = PointerOverride ?? (Vector2)Input.mousePosition;
             bool inside = mouse.x >= 0 && mouse.y >= 0 && mouse.x < Screen.width && mouse.y < Screen.height;
-            if (!inside || Input.GetMouseButton(0) || Input.GetMouseButton(1) || Input.GetMouseButton(2))
+            if (!inside || PointerOverride == null && (Input.GetMouseButton(0) || Input.GetMouseButton(1) || Input.GetMouseButton(2)))
             {
                 Hide();
                 owner = null; world = false;
@@ -215,6 +239,7 @@ namespace Utils
                     bool wasShown = shown && !world;
                     owner = found; ownerText = fn; ownerLive = live; world = false;
                     hoverStart = wasShown ? now - Delay : now;
+                    moreStart = now;
                     Hide();
                 }
                 if (owner == null || now - hoverStart < Delay) return;
@@ -227,33 +252,40 @@ namespace Utils
             }
             else
             {
-                // over the world (no UI): the game's world tooltip, once the pointer rests
+                // over the world (no UI): the game's world tooltip, following the pointer
                 if (!world)
                 {
                     Hide();
                     owner = null; world = true;
-                    worldAnchor = mouse;
-                    hoverStart = now;
+                    worldAnchor = worldLast = mouse;
+                    hoverStart = moreStart = now;
                 }
-                else if (!shown && ((Vector2)mouse - worldAnchor).sqrMagnitude > WorldMoveTolerance * WorldMoveTolerance)
+                else if ((mouse - worldAnchor).sqrMagnitude > WorldMoveTolerance * WorldMoveTolerance)
                 {
-                    worldAnchor = mouse;   // still moving: the delay starts again where it rests
-                    hoverStart = now;
+                    worldAnchor = mouse;   // moving: the delayed part waits until the pointer rests again
+                    moreStart = now;
                 }
                 if (Tooltips.WorldText == null || now - hoverStart < WorldDelay || !Tooltips.MayRead) return;
-                if (!shown || now >= nextRefresh)
+                if (!shown || now >= nextRefresh || mouse != worldLast)
                 {
+                    worldLast = mouse;
                     Show(Tooltips.WorldText(mouse));
                     nextRefresh = now + RefreshSeconds;
                 }
             }
+            if (shown && moreHidden && now - moreStart >= MoreDelay) Show(raw);
             if (shown) Place(at);
         }
 
-        void Show(string raw)
+        void Show(string given)
         {
-            if (string.IsNullOrEmpty(raw)) { Hide(); return; }
-            string formatted = Tooltips.Format != null ? Tooltips.Format(raw) : raw;
+            if (string.IsNullOrEmpty(given)) { Hide(); return; }
+            raw = given;
+            int more = given.IndexOf(Tooltips.MoreMark);
+            moreHidden = more >= 0 && Time.unscaledTime - moreStart < MoreDelay;
+            if (more >= 0)
+                given = moreHidden ? given.Substring(0, more).TrimEnd('\n') : given.Remove(more, 1);
+            string formatted = Tooltips.Format != null ? Tooltips.Format(given) : given;
             if (!shown)
             {
                 shown = true;
@@ -274,7 +306,8 @@ namespace Utils
         {
             if (!shown) return;
             shown = false;
-            text = null;
+            text = raw = null;
+            moreHidden = false;
             Box.style.display = DisplayStyle.None;
         }
 
@@ -363,13 +396,16 @@ namespace Utils
             if (tex == null) return;
             var icon = new VisualElement { pickingMode = PickingMode.Ignore };
             icon.style.backgroundImage = new StyleBackground(tex);
-            icon.style.width = tex.width;
-            icon.style.height = tex.height;
+            Vector2 size = Tooltips.IconSize?.Invoke(name, tex) ?? Vector2.zero;
+            if (size.x <= 0f || size.y <= 0f) size = new Vector2(tex.width, tex.height);
+            icon.style.width = size.x;
+            icon.style.height = size.y;
             icon.style.flexShrink = 0;
             icon.AddToClassList("archon-tooltip-icon");
-            // taller than the text: overlap the lines around rather than push them apart
-            float over = Mathf.Max(0f, tex.height - Box.resolvedStyle.fontSize) / 2f;
+            // taller than the text: overlap the lines around rather than push them apart; smaller: centred on the line
+            float over = Mathf.Max(0f, size.y - Box.resolvedStyle.fontSize) / 2f;
             icon.style.marginTop = icon.style.marginBottom = -Mathf.Floor(over);
+            if (size.y < Box.resolvedStyle.fontSize) icon.style.alignSelf = Align.Center;
             row.Add(icon);
         }
 
