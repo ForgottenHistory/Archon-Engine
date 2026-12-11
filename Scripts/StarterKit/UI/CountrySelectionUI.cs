@@ -180,6 +180,19 @@ namespace StarterKit
             }
         }
 
+        /// <summary>
+        /// Start the game as a country, as if it had been picked on the map and Start clicked (the debug bridge's
+        /// `play`, scripts, tests). False when the id is 0 or the panel isn't initialized.
+        /// </summary>
+        public bool StartAs(ushort countryId)
+        {
+            if (countryId == 0 || gameState == null) return false;
+            selectedCountryId = countryId;
+            hasSelectedCountry = true;
+            OnStartClicked();
+            return true;
+        }
+
         private void OnStartClicked()
         {
             if (!hasSelectedCountry)

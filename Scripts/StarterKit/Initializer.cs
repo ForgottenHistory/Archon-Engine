@@ -420,7 +420,10 @@ namespace StarterKit
                 ArchonLogger.Log("Initializing country selection UI...", "starter_kit");
 
             if (countrySelectionUI != null)
+            {
                 countrySelectionUI.Initialize(gameState, playerState);
+                RegisterPlayCommand(gameState);
+            }
 
             yield return null;
 
@@ -462,6 +465,25 @@ namespace StarterKit
 
             if (logProgress)
                 ArchonLogger.Log("=== StarterKit initialization complete ===", "starter_kit");
+        }
+
+        #endregion
+
+        #region Debug Bridge
+
+        /// <summary>Debug bridge `play TAG`: start as a country through the country picker (its Start button).</summary>
+        private void RegisterPlayCommand(GameState gameState)
+        {
+            DebugBridge.Register("play", "play TAG: start the game as a country (the country picker's Start)", r =>
+            {
+                if (r.Words.Length < 1) { r.Fail("play TAG"); return; }
+                if (playerState != null && playerState.HasPlayerCountry) { r.Fail("already playing a country"); return; }
+                string tag = r.Words[0].ToUpperInvariant();
+                ushort id = gameState.Countries.GetCountryIdFromTag(tag);
+                if (id == 0) { r.Fail($"no country {tag}"); return; }
+                if (countrySelectionUI == null || !countrySelectionUI.StartAs(id)) { r.Fail("the country picker is not ready"); return; }
+                r.Reply($"playing {tag} (country {id})");
+            });
         }
 
         #endregion
