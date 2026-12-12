@@ -115,6 +115,14 @@ namespace StarterKit
             startButton.SetEnabled(false);
             contentBox.Add(startButton);
 
+            // Observe: start without a country, every country the AI's
+            string observe = LocalizationManager.HasKey("UI_OBSERVE") ? LocalizationManager.Get("UI_OBSERVE") : "Observe";
+            var observeButton = CreateStyledButton(observe, () => StartObserving());
+            observeButton.name = "observe-button";
+            observeButton.style.marginTop = SpacingMd;
+            UIHelper.SetPadding(observeButton, 6f, 24f);
+            contentBox.Add(observeButton);
+
             panelContainer.Add(contentBox);
 
             if (logSelection)
@@ -190,6 +198,20 @@ namespace StarterKit
             selectedCountryId = countryId;
             hasSelectedCountry = true;
             OnStartClicked();
+            return true;
+        }
+
+        /// <summary>Start the game without a country (observer mode): PlayerState.SetObserver, then
+        /// PlayerCountrySelectedEvent with CountryId 0. False when the panel isn't initialized.</summary>
+        public bool StartObserving()
+        {
+            if (gameState == null) return false;
+            if (provinceSelector != null) provinceSelector.OnProvinceClicked -= HandleProvinceClicked;
+            provinceHighlighter?.ClearHighlight();
+            playerState?.SetObserver();
+            gameState.EventBus.Emit(new PlayerCountrySelectedEvent { CountryId = 0, TimeStamp = Time.time });
+            Hide();
+            if (logSelection) ArchonLogger.Log("CountrySelectionUI: Game started as observer", "starter_kit");
             return true;
         }
 

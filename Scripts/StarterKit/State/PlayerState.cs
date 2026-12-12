@@ -20,6 +20,20 @@ namespace StarterKit
         /// <summary>True if the player has selected a country to control.</summary>
         public bool HasPlayerCountry => playerCountryId != 0;
 
+        /// <summary>True while the player watches without a country (observer mode): every country is the AI's.</summary>
+        public bool IsObserver { get; private set; }
+
+        /// <summary>True once the game has started: a country picked, or observing.</summary>
+        public bool HasStarted => playerCountryId != 0 || IsObserver;
+
+        /// <summary>Watch the game without a country (observer mode). Picking a country later ends it.</summary>
+        public void SetObserver()
+        {
+            playerCountryId = 0;
+            IsObserver = true;
+            if (logStateChanges) ArchonLogger.Log("PlayerState: observing (no country)", "starter_kit");
+        }
+
         /// <summary>
         /// Create a new PlayerState instance.
         /// </summary>
@@ -49,6 +63,7 @@ namespace StarterKit
             }
 
             playerCountryId = countryId;
+            IsObserver = false;
 
             if (logStateChanges)
             {

@@ -50,7 +50,7 @@ namespace Core.Diplomacy
                 return false;
             }
 
-            var diplomacy = gameState.GetComponent<DiplomacySystem>();
+            var diplomacy = gameState.Diplomacy;
 
             // Check if already allied
             if (diplomacy.AreAllied(Country1, Country2))
@@ -86,8 +86,8 @@ namespace Core.Diplomacy
         {
             LogExecution($"Forming alliance between {Country1} and {Country2}");
 
-            var diplomacy = gameState.GetComponent<DiplomacySystem>();
-            var time = gameState.GetComponent<TimeManager>();
+            var diplomacy = gameState.Diplomacy;
+            var time = gameState.Time;
             int currentTick = (int)time.CurrentTick;
 
             diplomacy.FormAlliance(Country1, Country2, currentTick);
@@ -139,7 +139,7 @@ namespace Core.Diplomacy
                 return false;
             }
 
-            var diplomacy = gameState.GetComponent<DiplomacySystem>();
+            var diplomacy = gameState.Diplomacy;
 
             // Check if actually allied
             if (!diplomacy.AreAllied(Country1, Country2))
@@ -167,8 +167,8 @@ namespace Core.Diplomacy
         {
             LogExecution($"Breaking alliance between {Country1} and {Country2}");
 
-            var diplomacy = gameState.GetComponent<DiplomacySystem>();
-            var time = gameState.GetComponent<TimeManager>();
+            var diplomacy = gameState.Diplomacy;
+            var time = gameState.Time;
             int currentTick = (int)time.CurrentTick;
 
             diplomacy.BreakAlliance(Country1, Country2, currentTick);
@@ -227,7 +227,7 @@ namespace Core.Diplomacy
                 return false;
             }
 
-            var diplomacy = gameState.GetComponent<DiplomacySystem>();
+            var diplomacy = gameState.Diplomacy;
 
             if (diplomacy.HasNonAggressionPact(Country1, Country2))
             {
@@ -254,8 +254,8 @@ namespace Core.Diplomacy
         {
             LogExecution($"Forming non-aggression pact between {Country1} and {Country2}");
 
-            var diplomacy = gameState.GetComponent<DiplomacySystem>();
-            var time = gameState.GetComponent<TimeManager>();
+            var diplomacy = gameState.Diplomacy;
+            var time = gameState.Time;
             int currentTick = (int)time.CurrentTick;
 
             diplomacy.FormNonAggressionPact(Country1, Country2, currentTick);
@@ -307,7 +307,7 @@ namespace Core.Diplomacy
                 return false;
             }
 
-            var diplomacy = gameState.GetComponent<DiplomacySystem>();
+            var diplomacy = gameState.Diplomacy;
 
             if (!diplomacy.HasNonAggressionPact(Country1, Country2))
             {
@@ -334,8 +334,8 @@ namespace Core.Diplomacy
         {
             LogExecution($"Breaking non-aggression pact between {Country1} and {Country2}");
 
-            var diplomacy = gameState.GetComponent<DiplomacySystem>();
-            var time = gameState.GetComponent<TimeManager>();
+            var diplomacy = gameState.Diplomacy;
+            var time = gameState.Time;
             int currentTick = (int)time.CurrentTick;
 
             diplomacy.BreakNonAggressionPact(Country1, Country2, currentTick);
@@ -394,7 +394,7 @@ namespace Core.Diplomacy
                 return false;
             }
 
-            var diplomacy = gameState.GetComponent<DiplomacySystem>();
+            var diplomacy = gameState.Diplomacy;
 
             if (diplomacy.IsGuaranteeing(GuarantorID, GuaranteedID))
             {
@@ -421,8 +421,8 @@ namespace Core.Diplomacy
         {
             LogExecution($"{GuarantorID} guaranteeing {GuaranteedID}'s independence");
 
-            var diplomacy = gameState.GetComponent<DiplomacySystem>();
-            var time = gameState.GetComponent<TimeManager>();
+            var diplomacy = gameState.Diplomacy;
+            var time = gameState.Time;
             int currentTick = (int)time.CurrentTick;
 
             diplomacy.GuaranteeIndependence(GuarantorID, GuaranteedID, currentTick);
@@ -474,7 +474,7 @@ namespace Core.Diplomacy
                 return false;
             }
 
-            var diplomacy = gameState.GetComponent<DiplomacySystem>();
+            var diplomacy = gameState.Diplomacy;
 
             if (!diplomacy.IsGuaranteeing(GuarantorID, GuaranteedID))
             {
@@ -501,8 +501,8 @@ namespace Core.Diplomacy
         {
             LogExecution($"{GuarantorID} revoking guarantee of {GuaranteedID}");
 
-            var diplomacy = gameState.GetComponent<DiplomacySystem>();
-            var time = gameState.GetComponent<TimeManager>();
+            var diplomacy = gameState.Diplomacy;
+            var time = gameState.Time;
             int currentTick = (int)time.CurrentTick;
 
             diplomacy.RevokeGuarantee(GuarantorID, GuaranteedID, currentTick);
@@ -561,7 +561,7 @@ namespace Core.Diplomacy
                 return false;
             }
 
-            var diplomacy = gameState.GetComponent<DiplomacySystem>();
+            var diplomacy = gameState.Diplomacy;
 
             if (diplomacy.HasMilitaryAccess(GranterID, RecipientID))
             {
@@ -588,8 +588,8 @@ namespace Core.Diplomacy
         {
             LogExecution($"{GranterID} granting military access to {RecipientID}");
 
-            var diplomacy = gameState.GetComponent<DiplomacySystem>();
-            var time = gameState.GetComponent<TimeManager>();
+            var diplomacy = gameState.Diplomacy;
+            var time = gameState.Time;
             int currentTick = (int)time.CurrentTick;
 
             diplomacy.GrantMilitaryAccess(GranterID, RecipientID, currentTick);
@@ -641,7 +641,7 @@ namespace Core.Diplomacy
                 return false;
             }
 
-            var diplomacy = gameState.GetComponent<DiplomacySystem>();
+            var diplomacy = gameState.Diplomacy;
 
             if (!diplomacy.HasMilitaryAccess(GranterID, RecipientID))
             {
@@ -668,8 +668,8 @@ namespace Core.Diplomacy
         {
             LogExecution($"{GranterID} revoking military access from {RecipientID}");
 
-            var diplomacy = gameState.GetComponent<DiplomacySystem>();
-            var time = gameState.GetComponent<TimeManager>();
+            var diplomacy = gameState.Diplomacy;
+            var time = gameState.Time;
             int currentTick = (int)time.CurrentTick;
 
             diplomacy.RevokeMilitaryAccess(GranterID, RecipientID, currentTick);
@@ -706,7 +706,7 @@ namespace Core.Diplomacy
 
         public override bool Validate(GameState gameState)
         {
-            var diplomacy = gameState.GetComponent<DiplomacySystem>();
+            var diplomacy = gameState.Diplomacy;
             if (!ValidateCountryId(gameState, Overlord) || !ValidateCountryId(gameState, Subject) || Overlord == Subject)
                 lastValidationError = $"Invalid countries {Overlord}, {Subject}";
             else if (diplomacy.IsAtWar(Overlord, Subject)) lastValidationError = $"{Overlord} and {Subject} are at war";
@@ -722,8 +722,8 @@ namespace Core.Diplomacy
         public override void Execute(GameState gameState)
         {
             LogExecution($"{Subject} becomes {Overlord}'s subject");
-            var time = gameState.GetComponent<TimeManager>();
-            gameState.GetComponent<DiplomacySystem>().MakeSubject(Overlord, Subject, (int)time.CurrentTick);
+            var time = gameState.Time;
+            gameState.Diplomacy.MakeSubject(Overlord, Subject, (int)time.CurrentTick);
         }
 
         public override void Undo(GameState gameState) => ArchonLogger.LogWarning("MakeSubjectCommand: Undo not supported", "core_diplomacy");
@@ -739,15 +739,15 @@ namespace Core.Diplomacy
         public override int Priority => 80;
 
         public override bool Validate(GameState gameState) =>
-            gameState.GetComponent<DiplomacySystem>().IsOverlordOf(Overlord, Subject);
+            gameState.Diplomacy.IsOverlordOf(Overlord, Subject);
 
         public string GetValidationError(GameState gameState) => $"{Subject} is not {Overlord}'s subject";
 
         public override void Execute(GameState gameState)
         {
             LogExecution($"{Overlord} releases {Subject}");
-            var time = gameState.GetComponent<TimeManager>();
-            gameState.GetComponent<DiplomacySystem>().ReleaseSubject(Overlord, Subject, (int)time.CurrentTick);
+            var time = gameState.Time;
+            gameState.Diplomacy.ReleaseSubject(Overlord, Subject, (int)time.CurrentTick);
         }
 
         public override void Undo(GameState gameState) => ArchonLogger.LogWarning("ReleaseSubjectCommand: Undo not supported", "core_diplomacy");

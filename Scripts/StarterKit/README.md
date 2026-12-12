@@ -73,7 +73,7 @@ Terminal operations: `.Execute()`, `.Count()`, `.Any()`, `.FirstOrDefault()`
 
 | File | Purpose |
 |------|---------|
-| **PlayerState** | Tracks player's selected country |
+| **PlayerState** | Tracks player's selected country, or observer mode (no country; IsObserver, HasStarted) |
 | **PlayerEvents** | Player-specific events (country selected) |
 | **StarterKitEvents** | Game events (GoldChanged, BuildingConstructed) |
 
@@ -134,7 +134,7 @@ Implicit conversions mean this is backward compatible with existing code.
 
 | Component | Purpose |
 |-----------|---------|
-| **CountrySelectionUI** | Initial country picker |
+| **CountrySelectionUI** | Initial country picker (Start, or Observe: no country) |
 | **ResourceBarUI** | Gold display with income |
 | **TimeUI** | Date and speed controls |
 | **ProvinceInfoUI** | Selected province details + colonization |

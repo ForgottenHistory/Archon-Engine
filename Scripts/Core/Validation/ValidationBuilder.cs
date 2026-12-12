@@ -94,7 +94,7 @@ namespace Core.Validation
                 return Fail("Invalid country ID: 0");
             }
 
-            var countrySystem = gameState.GetComponent<CountrySystem>();
+            var countrySystem = gameState.Countries;      // the property: GetComponent is main-thread only
             if (countrySystem == null)
             {
                 return Fail("CountrySystem not available");

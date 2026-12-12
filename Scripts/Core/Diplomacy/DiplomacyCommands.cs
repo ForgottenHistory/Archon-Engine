@@ -59,7 +59,7 @@ namespace Core.Diplomacy
             }
 
             // Check if already at war
-            var diplomacy = gameState.GetComponent<DiplomacySystem>();
+            var diplomacy = gameState.Diplomacy;
             if (diplomacy.IsAtWar(AttackerID, DefenderID))
             {
                 lastValidationError = $"Already at war (Country {AttackerID} vs {DefenderID})";
@@ -115,8 +115,8 @@ namespace Core.Diplomacy
         {
             LogExecution($"Country {AttackerID} declaring war on {DefenderID}");
 
-            var diplomacy = gameState.GetComponent<DiplomacySystem>();
-            var time = gameState.GetComponent<TimeManager>();
+            var diplomacy = gameState.Diplomacy;
+            var time = gameState.Time;
             int currentTick = (int)time.CurrentTick;
 
             // Declare war
@@ -204,7 +204,7 @@ namespace Core.Diplomacy
             }
 
             // Check if at war
-            var diplomacy = gameState.GetComponent<DiplomacySystem>();
+            var diplomacy = gameState.Diplomacy;
             if (!diplomacy.IsAtWar(Country1, Country2))
             {
                 lastValidationError = $"Not at war (Countries {Country1} and {Country2})";
@@ -230,8 +230,8 @@ namespace Core.Diplomacy
         {
             LogExecution($"Making peace between {Country1} and {Country2}");
 
-            var diplomacy = gameState.GetComponent<DiplomacySystem>();
-            var time = gameState.GetComponent<TimeManager>();
+            var diplomacy = gameState.Diplomacy;
+            var time = gameState.Time;
             int currentTick = (int)time.CurrentTick;
 
             // Make peace
@@ -335,7 +335,7 @@ namespace Core.Diplomacy
             }
 
             // Check if at war (cannot improve relations during war)
-            var diplomacy = gameState.GetComponent<DiplomacySystem>();
+            var diplomacy = gameState.Diplomacy;
             if (diplomacy.IsAtWar(SourceCountry, TargetCountry))
             {
                 lastValidationError = $"Cannot improve relations during war (Countries {SourceCountry} vs {TargetCountry})";
@@ -378,8 +378,8 @@ namespace Core.Diplomacy
         {
             LogExecution($"Country {SourceCountry} improving relations with {TargetCountry} (cost: {ResourceCost})");
 
-            var diplomacy = gameState.GetComponent<DiplomacySystem>();
-            var time = gameState.GetComponent<TimeManager>();
+            var diplomacy = gameState.Diplomacy;
+            var time = gameState.Time;
             int currentTick = (int)time.CurrentTick;
 
             // Deduct resource cost (if specified)

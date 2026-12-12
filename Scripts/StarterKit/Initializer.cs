@@ -471,18 +471,30 @@ namespace StarterKit
 
         #region Debug Bridge
 
-        /// <summary>Debug bridge `play TAG`: start as a country through the country picker (its Start button).</summary>
+        /// <summary>Debug bridge `play TAG`: start as a country through the country picker (its Start button), or
+        /// take a country over while observing. `observe`: start without a country (the picker's Observe).</summary>
         private void RegisterPlayCommand(GameState gameState)
         {
-            DebugBridge.Register("play", "play TAG: start the game as a country (the country picker's Start)", r =>
+            DebugBridge.Register("play", "play TAG: start the game as a country (the country picker's Start), or take one over while observing", r =>
             {
                 if (r.Words.Length < 1) { r.Fail("play TAG"); return; }
                 if (playerState != null && playerState.HasPlayerCountry) { r.Fail("already playing a country"); return; }
                 string tag = r.Words[0].ToUpperInvariant();
                 ushort id = gameState.Countries.GetCountryIdFromTag(tag);
                 if (id == 0) { r.Fail($"no country {tag}"); return; }
-                if (countrySelectionUI == null || !countrySelectionUI.StartAs(id)) { r.Fail("the country picker is not ready"); return; }
+                if (playerState != null && playerState.IsObserver)
+                {
+                    playerState.SetPlayerCountry(id);
+                    gameState.EventBus.Emit(new PlayerCountrySelectedEvent { CountryId = id, TimeStamp = Time.time });
+                }
+                else if (countrySelectionUI == null || !countrySelectionUI.StartAs(id)) { r.Fail("the country picker is not ready"); return; }
                 r.Reply($"playing {tag} (country {id})");
+            });
+            DebugBridge.Register("observe", "observe: start the game without a country, every country the AI's (the country picker's Observe)", r =>
+            {
+                if (playerState != null && playerState.HasStarted) { r.Fail("the game has started"); return; }
+                if (countrySelectionUI == null || !countrySelectionUI.StartObserving()) { r.Fail("the country picker is not ready"); return; }
+                r.Reply("observing");
             });
         }
 
