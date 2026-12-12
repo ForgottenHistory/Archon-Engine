@@ -216,6 +216,34 @@ namespace Core.Units
         }
 
         /// <summary>
+        /// Gives a unit the movement another has: the leg under way with the time already spent on it and the waypoints
+        /// after it. For a unit made from a moving one in the same province (a split): it goes on with it. Replaces any
+        /// movement the unit had; nothing when the source isn't moving or the two stand in different provinces.
+        /// </summary>
+        public void CopyMovement(ushort fromUnitID, ushort toUnitID)
+        {
+            if (fromUnitID == toUnitID || !movingUnits.TryGetValue(fromUnitID, out var state)
+                || !unitSystem.HasUnit(toUnitID) || unitSystem.GetUnit(toUnitID).provinceID != state.originProvinceID) return;
+            CancelMovement(toUnitID);
+            movingUnits[toUnitID] = state;
+            if (unitPaths.TryGetValue(fromUnitID, out var path)) unitPaths[toUnitID] = new System.Collections.Generic.Queue<ushort>(path);
+            if (blockedUnits.Contains(fromUnitID)) blockedUnits.Add(toUnitID);
+
+            Started?.Invoke(toUnitID, state.originProvinceID, state.destinationProvinceID);
+            if (eventBus != null)
+            {
+                eventBus.Emit(new UnitMovementStartedEvent
+                {
+                    Layer = unitSystem.Layer,
+                    UnitID = toUnitID,
+                    OriginProvinceID = state.originProvinceID,
+                    DestinationProvinceID = state.destinationProvinceID,
+                    MovementDays = DaysRemaining(state)
+                });
+            }
+        }
+
+        /// <summary>
         /// Cancel a unit's movement (unit stays at origin)
         /// </summary>
         public void CancelMovement(ushort unitID)
