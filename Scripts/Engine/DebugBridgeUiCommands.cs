@@ -1,0 +1,105 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace Engine
+{
+    /// <summary>
+    /// ENGINE: the debug bridge's UI commands (registered with the other built-ins by DebugBridge.Start).
+    ///   click FX FY [right]   - click the UI Toolkit element at a screen fraction (0 0 = bottom left, as hover): a
+    ///                           pointer down and up sent through its panel, so ClickEvent, buttons, toggles and
+    ///                           pointer callbacks run as for the mouse; answers with what was hit
+    ///   pick FX FY            - what is there (element, its name and classes, its document), without clicking
+    /// The topmost document wins (highest sorting order whose panel picks an element there). Elements with picking mode
+    /// Ignore are passed through, as the mouse would. Map clicks are not UI: the game's own commands do those.
+    /// </summary>
+    static class DebugBridgeUiCommands
+    {
+        static readonly List<UIDocument> documents = new List<UIDocument>();
+
+        internal static void Register()
+        {
+            DebugBridge.Register("click",
+                "click FX FY [right]: click the UI element at a screen fraction (0 0 = bottom left) through its panel, as the mouse does; answers with what was hit",
+                r => Click(r, true));
+            DebugBridge.Register("pick",
+                "pick FX FY: the UI element at a screen fraction (0 0 = bottom left), without clicking",
+                r => Click(r, false));
+        }
+
+        static void Click(DebugBridge.Request r, bool click)
+        {
+            var a = r.Args.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (a.Length < 2 || !float.TryParse(a[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float fx)
+                || !float.TryParse(a[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float fy))
+            { r.Fail(click ? "click FX FY [right]" : "pick FX FY"); return; }
+            int button = a.Length > 2 && a[2] == "right" ? 1 : 0;
+            var screen = new Vector2(fx * Screen.width, fy * Screen.height);
+
+            if (!Pick(screen, out var target, out var panel, out var doc, out var panelPos))
+            { r.Reply($"no UI at {fx} {fy}"); return; }
+            if (click)
+            {
+                Send(target, EventType.MouseDown, panelPos, button);
+                Send(target, EventType.MouseUp, panelPos, button);
+            }
+            r.Reply($"{(click ? "clicked" : "found")} {Describe(target)} in {doc.name} (sorting {doc.sortingOrder})");
+        }
+
+        /// <summary>The topmost pickable element under a screen position (y up), over every UIDocument.</summary>
+        static bool Pick(Vector2 screen, out VisualElement target, out IPanel panel, out UIDocument doc, out Vector2 panelPos)
+        {
+            target = null; panel = null; doc = null; panelPos = default;
+            documents.Clear();
+            documents.AddRange(UnityEngine.Object.FindObjectsByType<UIDocument>());
+            documents.Sort((x, y) => y.sortingOrder.CompareTo(x.sortingOrder));
+            // documents sharing panel settings share one panel: the first pick there is already the topmost
+            var tried = new HashSet<IPanel>();
+            foreach (var d in documents)
+            {
+                var root = d.rootVisualElement;
+                var p = root?.panel;
+                if (p == null || !d.isActiveAndEnabled || !tried.Add(p)) continue;
+                // RuntimePanelUtils wants a screen position with y down
+                var pos = RuntimePanelUtils.ScreenToPanel(p, new Vector2(screen.x, Screen.height - screen.y));
+                var hit = p.Pick(pos);
+                if (hit == null) continue;
+                target = hit; panel = p; panelPos = pos;
+                doc = Owner(hit, d);
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>The document whose tree holds the element (several documents can share a panel).</summary>
+        static UIDocument Owner(VisualElement e, UIDocument fallback)
+        {
+            foreach (var d in documents)
+                if (d.rootVisualElement != null && d.rootVisualElement.Contains(e)) return d;
+            return fallback;
+        }
+
+        /// <summary>A pointer event built from an IMGUI mouse event at the panel position, sent to the picked element: it
+        /// trickles and bubbles through its parents, and the panel makes the ClickEvent from the down and up, as for
+        /// real input.</summary>
+        static void Send(VisualElement target, EventType type, Vector2 panelPos, int button)
+        {
+            var imgui = new Event { type = type, mousePosition = panelPos, button = button, clickCount = 1 };
+            if (type == EventType.MouseDown)
+                using (var e = PointerDownEvent.GetPooled(imgui)) target.SendEvent(e);
+            else
+                using (var e = PointerUpEvent.GetPooled(imgui)) target.SendEvent(e);
+        }
+
+        static string Describe(VisualElement e)
+        {
+            var s = e.GetType().Name;
+            if (!string.IsNullOrEmpty(e.name)) s += $" #{e.name}";
+            foreach (var c in e.GetClasses()) s += "." + c;
+            if (e is TextElement t && !string.IsNullOrEmpty(t.text)) s += $" \"{(t.text.Length > 40 ? t.text.Substring(0, 40) + "..." : t.text)}\"";
+            return s;
+        }
+    }
+}
