@@ -77,16 +77,16 @@
 - **Core.Diplomacy.DiplomacySystem** - Facade for diplomatic relations (284 lines, delegates to managers)
 - **Core.Diplomacy.DiplomacyRelationManager** - Opinion calculations and modifiers (stateless, 255 lines)
 - **Core.Diplomacy.DiplomacyWarManager** - War state management (stateless, 226 lines)
-- **Core.Diplomacy.DiplomacyTreatyManager** - Treaty management (stateless, 423 lines)
+- **Core.Diplomacy.DiplomacyTreatyManager** - Treaty management (stateless): alliance, NAP, guarantee, military access, overlord/subject (directional; IsOverlordOf, GetSubjectPairs, MakeSubject, ReleaseSubject)
 - **Core.Diplomacy.DiplomacyModifierProcessor** - Burst-compiled modifier decay (stateless, 126 lines)
 - **Core.Diplomacy.DiplomacySaveLoadHandler** - Save/load serialization (stateless, 204 lines)
 - **Core.Diplomacy.DiplomacyKeyHelper** - Key packing/unpacking utilities (46 lines)
-- **Core.Diplomacy.RelationData** - Hot relation state: baseOpinion, atWar, treatyFlags
+- **Core.Diplomacy.RelationData** - Hot relation state: baseOpinion, atWar, treatyFlags (TreatyFlags: 8 bits, all used; Overlord1Of2/2Of1 = subjects)
 - **Core.Diplomacy.OpinionModifier** - Time-decaying modifier with FixedPoint64 value
 - **Core.Diplomacy.ModifierWithKey** - Flat storage struct (modifier + relationshipKey for Burst)
 - **Core.Diplomacy.DecayModifiersJob** - Burst IJobParallelFor for parallel decay processing
 - **Core.Diplomacy.DiplomacyCommands** - Commands: DeclareWar, MakePeace
-- **Core.Diplomacy.TreatyCommands** - Commands: ProposeTreaty, AcceptTreaty, BreakTreaty
+- **Core.Diplomacy.TreatyCommands** - Commands: Form/BreakAlliance, Form/BreakNonAggressionPact, Guarantee/Revoke, Grant/RevokeMilitaryAccess, MakeSubject/ReleaseSubject
 - **Core.Diplomacy.DiplomacyEvents** - Events: WarDeclared, PeaceMade, OpinionChanged
 
 ---

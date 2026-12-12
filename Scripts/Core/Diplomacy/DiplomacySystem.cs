@@ -212,6 +212,22 @@ namespace Core.Diplomacy
             return DiplomacyTreatyManager.GetAlliesRecursive(countryID, relations);
         }
 
+        /// <summary>Whether overlord holds subject as its subject (what that means is game policy).</summary>
+        public bool IsOverlordOf(ushort overlord, ushort subject) =>
+            DiplomacyTreatyManager.IsOverlordOf(overlord, subject, relations);
+
+        /// <summary>Whether either holds the other as its subject.</summary>
+        public bool AreOverlordAndSubject(ushort a, ushort b) => IsOverlordOf(a, b) || IsOverlordOf(b, a);
+
+        /// <summary>The country's overlord, 0 if none.</summary>
+        public ushort GetOverlord(ushort subject) => DiplomacyTreatyManager.GetOverlord(subject, relations);
+
+        /// <summary>The country's subjects, sorted.</summary>
+        public List<ushort> GetSubjects(ushort overlord) => DiplomacyTreatyManager.GetSubjects(overlord, relations);
+
+        /// <summary>Every (overlord, subject) pair, sorted: one pass, for recounts over all countries.</summary>
+        public List<(ushort overlord, ushort subject)> GetSubjectPairs() => DiplomacyTreatyManager.GetSubjectPairs(relations);
+
         public List<ushort> GetGuaranteeing(ushort guarantorID)
         {
             return DiplomacyTreatyManager.GetGuaranteeing(guarantorID, relations);
@@ -246,6 +262,27 @@ namespace Core.Diplomacy
         {
             DiplomacyTreatyManager.BreakNonAggressionPact(country1, country2, relations);
             RelationsVersion++;
+        }
+
+        /// <summary>Makes subject the overlord's subject, releasing it from any overlord it had. Emits SubjectCreatedEvent.</summary>
+        public void MakeSubject(ushort overlord, ushort subject, int currentTick)
+        {
+            if (overlord == subject) return;
+            ushort old = GetOverlord(subject);
+            if (old == overlord) return;
+            if (old != 0) ReleaseSubject(old, subject, currentTick);
+            DiplomacyTreatyManager.MakeSubject(overlord, subject, relations);
+            RelationsVersion++;
+            gameState.EventBus.Emit(new SubjectCreatedEvent(overlord, subject, currentTick));
+        }
+
+        /// <summary>Ends the overlord's hold on subject. Emits SubjectReleasedEvent.</summary>
+        public void ReleaseSubject(ushort overlord, ushort subject, int currentTick)
+        {
+            if (!IsOverlordOf(overlord, subject)) return;
+            DiplomacyTreatyManager.ReleaseSubject(overlord, subject, relations);
+            RelationsVersion++;
+            gameState.EventBus.Emit(new SubjectReleasedEvent(overlord, subject, currentTick));
         }
 
         public void GuaranteeIndependence(ushort guarantor, ushort guaranteed, int currentTick)

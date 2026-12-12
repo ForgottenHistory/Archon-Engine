@@ -146,6 +146,44 @@ namespace Core.Diplomacy
     }
 
     /// <summary>
+    /// Emitted when a country becomes another's subject (DiplomacySystem.MakeSubject)
+    /// </summary>
+    public struct SubjectCreatedEvent : IGameEvent
+    {
+        public readonly ushort overlord;
+        public readonly ushort subject;
+        public readonly int tick;
+        public float TimeStamp { get; set; }
+
+        public SubjectCreatedEvent(ushort overlord, ushort subject, int tick)
+        {
+            this.overlord = overlord;
+            this.subject = subject;
+            this.tick = tick;
+            this.TimeStamp = 0f;
+        }
+    }
+
+    /// <summary>
+    /// Emitted when an overlord's hold on a subject ends (DiplomacySystem.ReleaseSubject)
+    /// </summary>
+    public struct SubjectReleasedEvent : IGameEvent
+    {
+        public readonly ushort overlord;
+        public readonly ushort subject;
+        public readonly int tick;
+        public float TimeStamp { get; set; }
+
+        public SubjectReleasedEvent(ushort overlord, ushort subject, int tick)
+        {
+            this.overlord = overlord;
+            this.subject = subject;
+            this.tick = tick;
+            this.TimeStamp = 0f;
+        }
+    }
+
+    /// <summary>
     /// Emitted when a non-aggression pact is formed
     /// </summary>
     public struct NonAggressionPactFormedEvent : IGameEvent

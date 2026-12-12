@@ -692,4 +692,66 @@ namespace Core.Diplomacy
             RecipientID = reader.ReadUInt16();
         }
     }
+
+    /// <summary>
+    /// ENGINE LAYER - Command: Overlord takes Subject as its subject (DiplomacySystem.MakeSubject). Refused between
+    /// countries at war or already overlord and subject either way. What a subject owes is game policy.
+    /// </summary>
+    public class MakeSubjectCommand : BaseCommand
+    {
+        public ushort Overlord { get; set; }
+        public ushort Subject { get; set; }
+        public override int Priority => 80;
+        string lastValidationError;
+
+        public override bool Validate(GameState gameState)
+        {
+            var diplomacy = gameState.GetComponent<DiplomacySystem>();
+            if (!ValidateCountryId(gameState, Overlord) || !ValidateCountryId(gameState, Subject) || Overlord == Subject)
+                lastValidationError = $"Invalid countries {Overlord}, {Subject}";
+            else if (diplomacy.IsAtWar(Overlord, Subject)) lastValidationError = $"{Overlord} and {Subject} are at war";
+            else if (diplomacy.AreOverlordAndSubject(Overlord, Subject)) lastValidationError = $"{Overlord} and {Subject} are already overlord and subject";
+            else if (diplomacy.GetOverlord(Overlord) == Subject) lastValidationError = "A subject can't hold its overlord";
+            else { lastValidationError = null; return true; }
+            ArchonLogger.LogWarning($"MakeSubjectCommand: {lastValidationError}", "core_diplomacy");
+            return false;
+        }
+
+        public string GetValidationError(GameState gameState) => lastValidationError ?? "Subject refused";
+
+        public override void Execute(GameState gameState)
+        {
+            LogExecution($"{Subject} becomes {Overlord}'s subject");
+            var time = gameState.GetComponent<TimeManager>();
+            gameState.GetComponent<DiplomacySystem>().MakeSubject(Overlord, Subject, (int)time.CurrentTick);
+        }
+
+        public override void Undo(GameState gameState) => ArchonLogger.LogWarning("MakeSubjectCommand: Undo not supported", "core_diplomacy");
+        public override void Serialize(BinaryWriter writer) { writer.Write(Overlord); writer.Write(Subject); }
+        public override void Deserialize(BinaryReader reader) { Overlord = reader.ReadUInt16(); Subject = reader.ReadUInt16(); }
+    }
+
+    /// <summary>ENGINE LAYER - Command: Overlord releases Subject (DiplomacySystem.ReleaseSubject).</summary>
+    public class ReleaseSubjectCommand : BaseCommand
+    {
+        public ushort Overlord { get; set; }
+        public ushort Subject { get; set; }
+        public override int Priority => 80;
+
+        public override bool Validate(GameState gameState) =>
+            gameState.GetComponent<DiplomacySystem>().IsOverlordOf(Overlord, Subject);
+
+        public string GetValidationError(GameState gameState) => $"{Subject} is not {Overlord}'s subject";
+
+        public override void Execute(GameState gameState)
+        {
+            LogExecution($"{Overlord} releases {Subject}");
+            var time = gameState.GetComponent<TimeManager>();
+            gameState.GetComponent<DiplomacySystem>().ReleaseSubject(Overlord, Subject, (int)time.CurrentTick);
+        }
+
+        public override void Undo(GameState gameState) => ArchonLogger.LogWarning("ReleaseSubjectCommand: Undo not supported", "core_diplomacy");
+        public override void Serialize(BinaryWriter writer) { writer.Write(Overlord); writer.Write(Subject); }
+        public override void Deserialize(BinaryReader reader) { Overlord = reader.ReadUInt16(); Subject = reader.ReadUInt16(); }
+    }
 }

@@ -92,7 +92,63 @@ namespace Core.Diplomacy
                 return (rel.treatyFlags & (byte)TreatyFlags.MilitaryAccessFrom2To1) != 0;
         }
 
+        /// <summary>
+        /// Whether overlord holds subject as its subject (directional). What a subject owes or may do is game policy.
+        /// </summary>
+        public static bool IsOverlordOf(
+            ushort overlord,
+            ushort subject,
+            NativeParallelHashMap<ulong, RelationData> relations)
+        {
+            if (overlord == subject) return false;
+            var key = DiplomacyKeyHelper.GetKey(overlord, subject);
+            if (!relations.TryGetValue(key, out var rel)) return false;
+            var (c1, _) = DiplomacyKeyHelper.UnpackKey(key);
+            byte bit = (byte)(overlord == c1 ? TreatyFlags.Overlord1Of2 : TreatyFlags.Overlord2Of1);
+            return (rel.treatyFlags & bit) != 0;
+        }
+
         // ========== TREATY RELATIONSHIP QUERIES ==========
+
+        /// <summary>
+        /// Every (overlord, subject) pair, sorted by overlord then subject. One pass over the relations: callers that
+        /// need all subjects (a monthly recount) take this rather than asking country by country.
+        /// </summary>
+        public static List<(ushort overlord, ushort subject)> GetSubjectPairs(
+            NativeParallelHashMap<ulong, RelationData> relations)
+        {
+            var result = new List<(ushort, ushort)>();
+            var kvps = relations.GetKeyValueArrays(Core.Systems.TempMemory.Allocator);
+            for (int i = 0; i < kvps.Keys.Length; i++)
+            {
+                var rel = kvps.Values[i];
+                var (c1, c2) = DiplomacyKeyHelper.UnpackKey(kvps.Keys[i]);
+                if ((rel.treatyFlags & (byte)TreatyFlags.Overlord1Of2) != 0) result.Add((c1, c2));
+                if ((rel.treatyFlags & (byte)TreatyFlags.Overlord2Of1) != 0) result.Add((c2, c1));
+            }
+            kvps.Dispose();
+            result.Sort();   // hash order follows insert history (differs after a load)
+            return result;
+        }
+
+        /// <summary>The country's subjects, sorted.</summary>
+        public static List<ushort> GetSubjects(
+            ushort overlord,
+            NativeParallelHashMap<ulong, RelationData> relations)
+        {
+            var result = new List<ushort>();
+            foreach (var (o, s) in GetSubjectPairs(relations)) if (o == overlord) result.Add(s);
+            return result;
+        }
+
+        /// <summary>The country's overlord, 0 if none (a country has at most one).</summary>
+        public static ushort GetOverlord(
+            ushort subject,
+            NativeParallelHashMap<ulong, RelationData> relations)
+        {
+            foreach (var (o, s) in GetSubjectPairs(relations)) if (s == subject) return o;
+            return 0;
+        }
 
         /// <summary>
         /// Get all allies of a country
@@ -310,6 +366,45 @@ namespace Core.Diplomacy
             relations[key] = rel;
 
             ArchonLogger.LogDebug($"Non-aggression pact broken: {country1} and {country2}", "core_diplomacy");
+        }
+
+        /// <summary>
+        /// Makes subject the overlord's subject (directional; the reverse bit is cleared). A country has at most one
+        /// overlord: the caller releases it from any other first.
+        /// </summary>
+        public static void MakeSubject(
+            ushort overlord,
+            ushort subject,
+            NativeParallelHashMap<ulong, RelationData> relations)
+        {
+            var key = DiplomacyKeyHelper.GetKey(overlord, subject);
+            if (!relations.ContainsKey(key))
+            {
+                var (k1, k2) = DiplomacyKeyHelper.UnpackKey(key);
+                relations[key] = RelationData.Create(k1, k2, DiplomacyRelationManager.DEFAULT_BASE_OPINION);
+            }
+            var rel = relations[key];
+            var (c1, _) = DiplomacyKeyHelper.UnpackKey(key);
+            bool first = overlord == c1;
+            rel.treatyFlags |= (byte)(first ? TreatyFlags.Overlord1Of2 : TreatyFlags.Overlord2Of1);
+            rel.treatyFlags &= (byte)~(byte)(first ? TreatyFlags.Overlord2Of1 : TreatyFlags.Overlord1Of2);
+            relations[key] = rel;
+            ArchonLogger.LogDebug($"{subject} is now {overlord}'s subject", "core_diplomacy");
+        }
+
+        /// <summary>Ends the overlord's hold on subject.</summary>
+        public static void ReleaseSubject(
+            ushort overlord,
+            ushort subject,
+            NativeParallelHashMap<ulong, RelationData> relations)
+        {
+            var key = DiplomacyKeyHelper.GetKey(overlord, subject);
+            if (!relations.ContainsKey(key)) return;
+            var rel = relations[key];
+            var (c1, _) = DiplomacyKeyHelper.UnpackKey(key);
+            rel.treatyFlags &= (byte)~(byte)(overlord == c1 ? TreatyFlags.Overlord1Of2 : TreatyFlags.Overlord2Of1);
+            relations[key] = rel;
+            ArchonLogger.LogDebug($"{overlord} released {subject}", "core_diplomacy");
         }
 
         /// <summary>

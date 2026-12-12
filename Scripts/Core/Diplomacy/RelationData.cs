@@ -17,7 +17,8 @@ namespace Core.Diplomacy
         GuaranteeFrom2To1 = 1 << 3,         // Bit 3: country2 guarantees country1
         MilitaryAccessFrom1To2 = 1 << 4,    // Bit 4: country1 grants access to country2
         MilitaryAccessFrom2To1 = 1 << 5,    // Bit 5: country2 grants access to country1
-        // Bits 6-7 reserved for future treaties
+        Overlord1Of2 = 1 << 6,              // Bit 6: country1 is country2's overlord (country2 its subject)
+        Overlord2Of1 = 1 << 7,              // Bit 7: country2 is country1's overlord
     }
 
     /// <summary>

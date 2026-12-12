@@ -83,6 +83,14 @@ namespace Core.Diplomacy
                 return false;
             }
 
+            // An overlord and its subject: release first (whether a subject may rise against it is game policy)
+            if (diplomacy.AreOverlordAndSubject(AttackerID, DefenderID))
+            {
+                lastValidationError = $"Cannot declare war - countries {AttackerID} and {DefenderID} are overlord and subject";
+                ArchonLogger.LogWarning($"DeclareWarCommand: {lastValidationError}", "core_diplomacy");
+                return false;
+            }
+
             lastValidationError = null;
             return true;
         }
