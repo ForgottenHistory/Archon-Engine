@@ -315,7 +315,10 @@ namespace Utils
 
         void SetText(string formatted)
         {
-            bool icons = formatted.IndexOf(Tooltips.IconStart) >= 0 || formatted.IndexOf('\n') >= 0;
+            // Every text as rows of runs: a lone label in the absolutely placed box is measured at its full width and
+            // runs out past the box's max-width instead of wrapping; a run in a row shrinks to the box and wraps. The
+            // plain label stays for the default style's one-liners (no style sheet: no max-width to wrap at).
+            bool icons = !plainStyle || formatted.IndexOf(Tooltips.IconStart) >= 0 || formatted.IndexOf('\n') >= 0;
             Label.style.display = icons ? DisplayStyle.None : DisplayStyle.Flex;
             rows.style.display = icons ? DisplayStyle.Flex : DisplayStyle.None;
             if (!icons) { Label.text = formatted; return; }
