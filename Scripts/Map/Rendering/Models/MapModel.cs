@@ -33,6 +33,12 @@ namespace Map.Rendering.Models
     /// Axes: glTF is right-handed; Unity is left-handed. X is mirrored on load (positions, normals, matrices
     /// S M S, triangle winding flipped), the usual mapping, so a figure facing glTF +Z faces Unity +Z.
     /// UVs: glTF's v runs down from the image top, Unity's up from the bottom (v = 1 - v).
+    /// Ground points (optional custom attribute _GROUND, VEC2 float: model-space x, z): where each vertex's part
+    /// meets the terrain, in uv3. The shader stands every part on the heightmap at its own ground point, so a static
+    /// model made of parts (a city's houses and walls) steps down a slope instead of floating; without the attribute
+    /// every vertex stands at the figure's anchor.
+    /// Vertex colours (optional COLOR_0, float VEC3/VEC4, linear as glTF says): multiply the base colour (white
+    /// without), so a model can carry its colours and baked occlusion in its vertices and use no texture.
     /// </summary>
     public sealed class MapModel : IDisposable
     {
@@ -116,6 +122,9 @@ namespace Map.Rendering.Models
             var uvs = new List<Vector2>();
             var bones = new List<Vector4>();
             var weights = new List<Vector4>();
+            var grounds = new List<Vector2>();
+            bool anyGround = false;
+            var colors = new List<Color>();
             var submeshes = new List<int[]>();
             var materials = new List<Material>();
             var meshes = (JArray)json["meshes"];
@@ -134,6 +143,10 @@ namespace Map.Rendering.Models
                     float[] p = glb.Floats((int)attrs["POSITION"]);
                     float[] n = attrs["NORMAL"] != null ? glb.Floats((int)attrs["NORMAL"]) : null;
                     float[] uv = attrs["TEXCOORD_0"] != null ? glb.Floats((int)attrs["TEXCOORD_0"]) : null;
+                    float[] gp = attrs["_GROUND"] != null ? glb.Floats((int)attrs["_GROUND"]) : null;
+                    anyGround |= gp != null;
+                    float[] vc = attrs["COLOR_0"] != null ? glb.Floats((int)attrs["COLOR_0"]) : null;
+                    int vcComps = attrs["COLOR_0"] != null ? glb.Shape((int)attrs["COLOR_0"]).components : 0;
                     bool skinned = nodeSkinned && attrs["JOINTS_0"] != null && attrs["WEIGHTS_0"] != null;
                     int[] ji = skinned ? glb.Ints((int)attrs["JOINTS_0"]) : null;
                     float[] jw = skinned ? glb.Floats((int)attrs["WEIGHTS_0"]) : null;
@@ -150,6 +163,8 @@ namespace Map.Rendering.Models
                         positions.Add(new Vector3(-pos.x, pos.y, pos.z));
                         normals.Add(new Vector3(-nrm.x, nrm.y, nrm.z));
                         uvs.Add(uv != null ? new Vector2(uv[v * 2], 1f - uv[v * 2 + 1]) : Vector2.zero);
+                        grounds.Add(gp != null ? new Vector2(-gp[v * 2], gp[v * 2 + 1]) : Vector2.zero); // mirrored like x
+                        colors.Add(vc != null ? new Color(vc[v * vcComps], vc[v * vcComps + 1], vc[v * vcComps + 2], 1f) : Color.white);
                         if (skinned)
                         {
                             bones.Add(new Vector4(ji[v * 4], ji[v * 4 + 1], ji[v * 4 + 2], ji[v * 4 + 3]));
@@ -182,6 +197,8 @@ namespace Map.Rendering.Models
             Mesh.SetUVs(0, uvs);
             Mesh.SetUVs(1, bones);
             Mesh.SetUVs(2, weights);
+            if (anyGround) Mesh.SetUVs(3, grounds);
+            Mesh.SetColors(colors);
             Mesh.subMeshCount = submeshes.Count;
             for (int s = 0; s < submeshes.Count; s++) Mesh.SetTriangles(submeshes[s], s, false);
             Mesh.RecalculateBounds();

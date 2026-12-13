@@ -5,6 +5,9 @@ Shader "Archon/MapModel"
     // world x/z (its height comes from the heightmap), the row of the model's bone texture to skin with and a
     // fade (dithered). Per vertex: bone indices in uv1, weights in uv2 (MapModel).
     // _BoneTex: per row, per bone three texels = the first three rows of its skin matrix (point, linear).
+    // Vertex colour (MapModel: COLOR_0, white without) multiplies the diffuse texture.
+    // uv3 (optional): the vertex's ground point in model space (x, z); the vertex stands on the terrain height
+    // there instead of the anchor's, so each part of a static model (a city's houses) sits on its own ground.
     Properties
     {
         _MainTex ("Diffuse", 2D) = "white" {}
@@ -72,6 +75,8 @@ Shader "Archon/MapModel"
                 float2 uv : TEXCOORD0;
                 float4 bones : TEXCOORD1;
                 float4 weights : TEXCOORD2;
+                float2 ground : TEXCOORD3;
+                float4 color : COLOR;
                 uint instanceID : SV_InstanceID;
             };
 
@@ -82,6 +87,7 @@ Shader "Archon/MapModel"
                 float3 normalWS : TEXCOORD1;
                 float3 positionWS : TEXCOORD2;
                 float fade : TEXCOORD3;
+                float3 color : TEXCOORD4;
             };
 
             float3x4 BoneMatrix(int bone, int row)
@@ -113,7 +119,9 @@ Shader "Archon/MapModel"
                 float3 posMS = mul(skin, float4(input.positionOS, 1.0));
                 float3 nrmMS = mul((float3x3)skin, input.normalOS);
 
-                float3 anchor = float3(inst.anchor.x, TerrainHeight(inst.anchor), inst.anchor.y);
+                // the part's ground point (0, 0 without uv3: the anchor), turned and scaled with the figure
+                float2 groundXZ = inst.anchor + mul((float3x3)inst.local, float3(input.ground.x, 0.0, input.ground.y)).xz;
+                float3 anchor = float3(inst.anchor.x, TerrainHeight(groundXZ), inst.anchor.y);
                 float3 posWS = anchor + mul(inst.local, float4(posMS, 1.0)).xyz;
 
                 Varyings o;
@@ -122,6 +130,7 @@ Shader "Archon/MapModel"
                 o.normalWS = normalize(mul((float3x3)inst.local, nrmMS));
                 o.uv = input.uv;
                 o.fade = inst.fade;
+                o.color = input.color.rgb;
                 return o;
             }
 
@@ -136,7 +145,7 @@ Shader "Archon/MapModel"
             half4 frag(Varyings input) : SV_Target
             {
                 clip(input.fade - Dither(input.positionCS.xy));
-                half3 albedo = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv).rgb;
+                half3 albedo = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv).rgb * input.color;
                 float3 n = normalize(input.normalWS);
                 float ndl = saturate(dot(n, normalize(_ModelLightDir.xyz)));
                 float3 color = albedo * (_ModelLight.x + _ModelLight.y * ndl);
