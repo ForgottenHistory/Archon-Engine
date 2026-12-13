@@ -206,6 +206,12 @@ namespace Map.CameraControllers
         /// </summary>
         public static bool ScrollCaptured;
 
+        /// <summary>
+        /// Set by the game: whether the wheel at a screen position (pixels, y up) belongs to the UI there (a panel, a
+        /// list), not the map. Asked only when the wheel turns.
+        /// </summary>
+        public static System.Func<Vector2, bool> ScrollBlocked;
+
         // Injected input (tools and tests, e.g. the debug bridge's camera command): wheel notches and a held pan, as
         // if from the player, so a routine can be run the same way every time
         private float injectedScroll;
@@ -236,6 +242,9 @@ namespace Map.CameraControllers
             injectedScroll = 0f;
             injectedCursor = null;
 
+            if (scrollDelta != 0 && ScrollBlocked != null
+                && ScrollBlocked(cursor is Vector2 c ? new Vector2(c.x * Screen.width, c.y * Screen.height) : (Vector2)Input.mousePosition))
+                scrollDelta = 0f;
             if (scrollDelta != 0 && mapCamera != null)
             {
                 float oldZoom = targetZoom;
