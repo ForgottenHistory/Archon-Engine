@@ -121,3 +121,6 @@ Template-Data/map/provinces.png.borders.meta
 
 # Python caches (Tools~)
 __pycache__/
+
+# Unity makes metas for ignored logs
+*.log.meta

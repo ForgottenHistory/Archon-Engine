@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using UnityEngine;
 using UnityEngine.UIElements;
+using UnityEngine.UIElements.Experimental;
 
 namespace Utils
 {
@@ -19,8 +21,15 @@ namespace Utils
     /// GAME policy plugs in through <see cref="Format"/> (its text markup to rich text), <see cref="Icon"/> (inline
     /// images) and <see cref="WorldText"/>; the look is the game's stylesheet, passed to <see cref="TooltipLayer.Create"/>.
     ///
-    /// Inline icons: formatted text may hold <see cref="IconStart"/> name <see cref="IconEnd"/>; the layer draws
-    /// <see cref="Icon"/>(name) there at the texture's size, in the line (text without icons is one label).
+    /// Pictures: formatted text may hold <see cref="IconStart"/> name <see cref="IconEnd"/>; the layer draws
+    /// <see cref="Icon"/>(name) there at the texture's size, in the line (meters, bars). Icons the size of the text
+    /// are <see cref="TextIcons"/> sprites inside the text itself, the same in tooltips and labels
+    /// (<see cref="TextTokens"/>: {icon:NAME}; set <see cref="Format"/> to <see cref="TextTokens.Expand"/>).
+    ///
+    /// Terms (nested tooltips): {term:ID} in the text is an underlined link. A tooltip whose text holds one locks after
+    /// <see cref="TooltipLayer.LockDelay"/> (a bar fills across its top; a middle click locks at once): it stays while
+    /// the pointer moves onto it, and hovering a term there opens the term's own tooltip beside it, which can lock and
+    /// nest again. Leaving them all (past <see cref="TooltipLayer.LeaveGrace"/>) or clicking elsewhere closes them.
     ///
     /// More: what follows <see cref="MoreMark"/> in a tooltip's text (before formatting) shows only once the pointer
     /// has stayed <see cref="TooltipLayer.MoreDelay"/> on the element, or rested over the world: extra detail and
@@ -111,20 +120,30 @@ namespace Utils
         }
     }
 
+
     /// <summary>
-    /// ENGINE: draws <see cref="Tooltips"/> on top of a runtime panel: one box in its own UI document, sorted over
+    /// ENGINE: draws <see cref="Tooltips"/> on top of a runtime panel: boxes in its own UI document, sorted over
     /// the others that share the panel settings (documents with the same PanelSettings share one panel, so one layer
     /// serves them all; a game with several PanelSettings makes a layer for each).
     ///
     /// Behaviour: the tooltip shows after <see cref="Delay"/> of hovering (moving on to another tooltip while one is
     /// up shows the next at once), follows the pointer, flips to the pointer's other side at the panel's edges, and
-    /// hides while a mouse button is held. Delays and refreshes are presentation throttles, so they run in real time.
+    /// hides while the left or right mouse button is held. Delays and refreshes are presentation throttles, so they
+    /// run in real time.
+    ///
+    /// Nested tooltips (terms): a tooltip whose text holds term links (<see cref="TextTokens"/> {term:..}) locks after
+    /// <see cref="LockDelay"/> (a thin bar, class "archon-tooltip-lock", fills across its top meanwhile; a middle click
+    /// locks at once). A locked tooltip stays where it is and can be pointed at; hovering a term in it opens the
+    /// term's tooltip beside the pointer after <see cref="TermDelay"/>, which may lock in turn, and so on. Moving off a
+    /// box closes the boxes opened from it; moving off every box (and the element that owns the first) for
+    /// <see cref="LeaveGrace"/> closes them all. A left or right click outside them closes them too.
     ///
     /// Structure: <see cref="Box"/> (class "archon-tooltip" and the game's: the background, padding, width and the
     /// inherited font) holds <see cref="Label"/> for one line of plain text, else a row per line ("archon-tooltip-row")
     /// of text runs ("archon-tooltip-text") and images ("archon-tooltip-icon"), a run's open colour tags carried over
     /// an icon. A line per row lets the game's stylesheet set the line spacing (UI Toolkit has no line height): the
-    /// runs' vertical margins. Without a stylesheet runs and rows have no margins.
+    /// runs' vertical margins. Without a stylesheet runs and rows have no margins. Nested boxes are built the same way
+    /// and also have the class "archon-tooltip-nested".
     /// </summary>
     public sealed class TooltipLayer : MonoBehaviour
     {
@@ -136,6 +155,12 @@ namespace Utils
         /// <summary>Seconds on an element, or resting over the world, before a tooltip's part after
         /// <see cref="Tooltips.MoreMark"/> shows.</summary>
         public float MoreDelay = 1f;
+        /// <summary>Seconds a tooltip with term links stays up before it locks (can be pointed at).</summary>
+        public float LockDelay = 0.9f;
+        /// <summary>Seconds on a term in a locked tooltip before its own tooltip opens.</summary>
+        public float TermDelay = 0.12f;
+        /// <summary>Seconds the pointer may be off every locked box before they all close.</summary>
+        public float LeaveGrace = 0.3f;
         /// <summary>Test aid: the pointer's screen position used instead of the mouse's (null: the mouse).</summary>
         public static Vector2? PointerOverride;
 
@@ -150,25 +175,43 @@ namespace Utils
 
         /// <summary>The layer's root (full screen, never picked): for the game's font and stylesheets.</summary>
         public VisualElement Root { get; private set; }
-        /// <summary>The tooltip's box (class "archon-tooltip" and the game's class).</summary>
-        public VisualElement Box { get; private set; }
-        /// <summary>The text of a tooltip without icons (class "archon-tooltip-text").</summary>
-        public Label Label { get; private set; }
+        /// <summary>The first tooltip's box (class "archon-tooltip" and the game's class).</summary>
+        public VisualElement Box => levels.Count > 0 ? levels[0].Box : null;
+        /// <summary>The first tooltip's text without icons (class "archon-tooltip-text").</summary>
+        public Label Label => levels.Count > 0 ? levels[0].Label : null;
 
-        VisualElement rows;           // the lines of a tooltip with icons or several lines
+        /// <summary>True while a tooltip is locked (the game may keep its own hover reactions quiet).</summary>
+        public bool IsLocked => levels.Count > 0 && levels[0].Shown && levels[0].Locked;
+
+        /// <summary>One box: the first tooltip (level 0) or a term's, opened from the level under it.</summary>
+        sealed class Level
+        {
+            public int Index;
+            public VisualElement Box, Rows, Bar;
+            public Label Label;
+            public bool Shown, Locked, HasLinks;
+            public string Text;               // the formatted text shown
+            public string Term;               // a nested box: the term it explains
+            public float ShownAt;
+            public int RevealFrame = -1;
+            public Vector2 Anchor;            // a nested box: the pointer where it was opened
+            public string HoverLink;          // a term link under the pointer in this box (locked boxes only)
+            public float HoverStart;
+        }
+
+        readonly List<Level> levels = new List<Level>();
         bool plainStyle;              // no game stylesheet: runs get no margins inline
+        string cls;
 
         UIDocument document;
         VisualElement owner;          // the element whose tooltip is up or waiting (null: none, or the world's)
         Func<string> ownerText;
-        bool ownerLive, world, shown;
-        float hoverStart, nextRefresh;
+        bool ownerLive, world;
+        float hoverStart, nextRefresh, lastInside;
         Vector2 worldAnchor, worldLast;
         float moreStart;              // when the pointer came to rest on what the tooltip shows (for the delayed part)
         string raw;                   // the text last given to Show, before cutting and formatting
         bool moreHidden;              // raw has a delayed part not shown yet
-        string text;
-        int revealFrame = -1;         // the label shows from this frame on, once laid out at its new size
 
         /// <summary>Make the layer: a UI document on SETTINGS at SORTING order (over every other screen). STYLE and
         /// CLASS are the game's look for the label; without a stylesheet a plain dark box is used.</summary>
@@ -191,34 +234,53 @@ namespace Utils
             Root.style.position = Position.Absolute;
             Root.style.left = 0; Root.style.top = 0; Root.style.right = 0; Root.style.bottom = 0;
             if (style != null) Root.styleSheets.Add(style);
-
-            Box = new VisualElement { pickingMode = PickingMode.Ignore };
-            Box.AddToClassList("archon-tooltip");
-            if (!string.IsNullOrEmpty(cls)) Box.AddToClassList(cls);
-            Box.style.position = Position.Absolute;
-            if (style == null)
-            {
-                Box.style.maxWidth = 380;
-                Box.style.paddingLeft = Box.style.paddingRight = 9;
-                Box.style.paddingTop = Box.style.paddingBottom = 6;
-                Box.style.backgroundColor = new Color(0.06f, 0.06f, 0.055f, 0.95f);
-                Box.style.borderLeftWidth = Box.style.borderRightWidth = Box.style.borderTopWidth = Box.style.borderBottomWidth = 1;
-                var border = new Color(0.43f, 0.39f, 0.31f);
-                Box.style.borderLeftColor = Box.style.borderRightColor = Box.style.borderTopColor = Box.style.borderBottomColor = border;
-                Box.style.color = new Color(0.95f, 0.94f, 0.9f);
-                Box.style.fontSize = 14;
-                Box.style.whiteSpace = WhiteSpace.Normal;
-            }
-            Label = TextRun("");
             plainStyle = style == null;
-            if (plainStyle) Zero(Label);
-            Box.Add(Label);
-            rows = new VisualElement { pickingMode = PickingMode.Ignore };
-            rows.style.display = DisplayStyle.None;
-            Box.Add(rows);
-            Box.style.display = DisplayStyle.None;
-            Root.Add(Box);
+            this.cls = cls;
+            NewLevel();
         }
+
+        Level NewLevel()
+        {
+            var l = new Level { Index = levels.Count };
+            l.Box = new VisualElement { pickingMode = PickingMode.Ignore };
+            l.Box.AddToClassList("archon-tooltip");
+            if (l.Index > 0) l.Box.AddToClassList("archon-tooltip-nested");
+            if (!string.IsNullOrEmpty(cls)) l.Box.AddToClassList(cls);
+            l.Box.style.position = Position.Absolute;
+            if (plainStyle)
+            {
+                l.Box.style.maxWidth = 380;
+                l.Box.style.paddingLeft = l.Box.style.paddingRight = 9;
+                l.Box.style.paddingTop = l.Box.style.paddingBottom = 6;
+                l.Box.style.backgroundColor = new Color(0.06f, 0.06f, 0.055f, 0.95f);
+                l.Box.style.borderLeftWidth = l.Box.style.borderRightWidth = l.Box.style.borderTopWidth = l.Box.style.borderBottomWidth = 1;
+                var border = new Color(0.43f, 0.39f, 0.31f);
+                l.Box.style.borderLeftColor = l.Box.style.borderRightColor = l.Box.style.borderTopColor = l.Box.style.borderBottomColor = border;
+                l.Box.style.color = new Color(0.95f, 0.94f, 0.9f);
+                l.Box.style.fontSize = 14;
+                l.Box.style.whiteSpace = WhiteSpace.Normal;
+            }
+            l.Label = TextRun("");
+            l.Box.Add(l.Label);
+            l.Rows = new VisualElement { pickingMode = PickingMode.Ignore };
+            l.Rows.style.display = DisplayStyle.None;
+            l.Box.Add(l.Rows);
+            // the lock bar: fills across the top while a tooltip with terms waits to lock
+            l.Bar = new VisualElement { pickingMode = PickingMode.Ignore };
+            l.Bar.AddToClassList("archon-tooltip-lock");
+            l.Bar.style.position = Position.Absolute;
+            l.Bar.style.left = 0; l.Bar.style.top = 0; l.Bar.style.height = 2;
+            if (plainStyle) l.Bar.style.backgroundColor = new Color(0.89f, 0.76f, 0.48f);
+            l.Bar.style.width = Length.Percent(0);
+            l.Bar.style.display = DisplayStyle.None;
+            l.Box.Add(l.Bar);
+            l.Box.style.display = DisplayStyle.None;
+            Root.Add(l.Box);
+            levels.Add(l);
+            return l;
+        }
+
+        Level First => levels[0];
 
         void Update()
         {
@@ -226,16 +288,29 @@ namespace Utils
             if (panel == null) return;
             Vector2 mouse = PointerOverride ?? (Vector2)Input.mousePosition;
             bool inside = mouse.x >= 0 && mouse.y >= 0 && mouse.x < Screen.width && mouse.y < Screen.height;
-            if (!inside || PointerOverride == null && (Input.GetMouseButton(0) || Input.GetMouseButton(1) || Input.GetMouseButton(2)))
+            bool pressed = PointerOverride == null && (Input.GetMouseButton(0) || Input.GetMouseButton(1));
+            Vector2 at = RuntimePanelUtils.ScreenToPanel(panel, new Vector2(mouse.x, Screen.height - mouse.y));
+            var picked = inside ? panel.Pick(at) : null;
+            float now = Time.unscaledTime;
+
+            // a middle click locks the topmost box at once
+            if (PointerOverride == null && Input.GetMouseButtonDown(2))
+            {
+                var top = Top();
+                if (top != null && !top.Locked) Lock(top);
+            }
+
+            if (First.Shown && First.Locked)
+            {
+                Nested(picked, at, now, pressed);
+                return;
+            }
+            if (!inside || pressed)
             {
                 Hide();
                 owner = null; world = false;
                 return;
             }
-
-            Vector2 at = RuntimePanelUtils.ScreenToPanel(panel, new Vector2(mouse.x, Screen.height - mouse.y));
-            var picked = panel.Pick(at);
-            float now = Time.unscaledTime;
 
             if (picked != null)
             {
@@ -243,7 +318,7 @@ namespace Utils
                 if (found != owner || world)
                 {
                     // a new element: wait for the delay, unless a tooltip is already up (then show the next at once)
-                    bool wasShown = shown && !world;
+                    bool wasShown = First.Shown && !world;
                     owner = found; ownerText = fn; ownerLive = live; world = false;
                     hoverStart = wasShown ? now - Delay : now;
                     moreStart = now;
@@ -251,7 +326,7 @@ namespace Utils
                 }
                 if (owner == null || now - hoverStart < Delay) return;
                 if (!Tooltips.MayRead) return;
-                if (!shown || (ownerLive && now >= nextRefresh))
+                if (!First.Shown || (ownerLive && now >= nextRefresh))
                 {
                     Show(ownerText != null ? ownerText() : owner.tooltip);
                     nextRefresh = now + RefreshSeconds;
@@ -273,16 +348,128 @@ namespace Utils
                     moreStart = now;
                 }
                 if (Tooltips.WorldText == null || now - hoverStart < WorldDelay || !Tooltips.MayRead) return;
-                if (!shown || now >= nextRefresh || mouse != worldLast)
+                if (!First.Shown || now >= nextRefresh || mouse != worldLast)
                 {
                     worldLast = mouse;
                     Show(Tooltips.WorldText(mouse));
                     nextRefresh = now + RefreshSeconds;
                 }
             }
-            if (shown && moreHidden && now - moreStart >= MoreDelay) Show(raw);
-            if (shown) Place(at);
+            if (First.Shown && moreHidden && now - moreStart >= MoreDelay) Show(raw);
+            if (First.Shown)
+            {
+                Place(First, at);
+                LockProgress(First, now);
+            }
         }
+
+        // ---- locked and nested boxes ------------------------------------------------------------------------
+
+        Level Top()
+        {
+            for (int i = levels.Count - 1; i >= 0; i--) if (levels[i].Shown) return levels[i];
+            return null;
+        }
+
+        /// <summary>The deepest shown box the picked element is in, or -1.</summary>
+        int LevelUnder(VisualElement picked)
+        {
+            for (var e = picked; e != null; e = e.parent)
+                for (int i = levels.Count - 1; i >= 0; i--)
+                    if (levels[i].Shown && levels[i].Box == e) return i;
+            return -1;
+        }
+
+        void Nested(VisualElement picked, Vector2 at, float now, bool pressed)
+        {
+            int over = LevelUnder(picked);
+            if (pressed && over < 0) { Hide(); owner = null; world = false; return; }
+            if (over >= 0)
+            {
+                lastInside = now;
+                var l = levels[over];
+                // boxes opened from deeper than this one close; the one opened from this box stays while its term is hovered
+                for (int k = levels.Count - 1; k > over; k--)
+                {
+                    if (!levels[k].Shown) continue;
+                    bool keep = k == over + 1 && l.HoverLink != null && levels[k].Term == l.HoverLink;
+                    if (!keep) Close(k);
+                }
+                // a term hovered long enough opens its own box
+                if (l.Locked && l.HoverLink != null && now - l.HoverStart >= TermDelay
+                    && (over + 1 >= levels.Count || !levels[over + 1].Shown) && Tooltips.MayRead)
+                    OpenTerm(over + 1, l.HoverLink, at);
+            }
+            else if (picked != null && !world && owner != null && Tooltips.Owner(picked, out _, out _) == owner)
+            {
+                lastInside = now;     // back on the element that owns the first box: it stays, the rest close
+                for (int k = levels.Count - 1; k > 0; k--) if (levels[k].Shown) Close(k);
+            }
+            else if (now - lastInside > LeaveGrace)
+            {
+                Hide();
+                owner = null; world = false;
+                return;
+            }
+            for (int k = 1; k < levels.Count; k++)
+                if (levels[k].Shown)
+                {
+                    LockProgress(levels[k], now);
+                    if (!levels[k].Locked || levels[k].Box.style.visibility == Visibility.Hidden) Place(levels[k], levels[k].Anchor);
+                }
+        }
+
+        void OpenTerm(int index, string term, Vector2 anchor)
+        {
+            string text = TextTokens.TermText(term);
+            if (string.IsNullOrEmpty(text)) return;
+            while (levels.Count <= index) NewLevel();
+            var l = levels[index];
+            l.Term = term;
+            l.Anchor = anchor;
+            ShowLevel(l, Tooltips.Format != null ? Tooltips.Format(text) : text);
+        }
+
+        void Lock(Level l)
+        {
+            l.Locked = true;
+            l.Bar.style.width = Length.Percent(100);
+            SetPicking(l, true);
+            if (l.Index == 0) lastInside = Time.unscaledTime;
+        }
+
+        void LockProgress(Level l, float now)
+        {
+            if (l.Locked || !l.HasLinks) return;
+            float t = Mathf.Clamp01((now - l.ShownAt) / Mathf.Max(0.01f, LockDelay));
+            l.Bar.style.width = Length.Percent(t * 100f);
+            if (t >= 1f) Lock(l);
+        }
+
+        /// <summary>A locked box is picked (it can be pointed at and its terms hovered); otherwise it lets the pointer
+        /// through to what is under it.</summary>
+        static void SetPicking(Level l, bool on)
+        {
+            var mode = on ? PickingMode.Position : PickingMode.Ignore;
+            l.Box.pickingMode = mode;
+            l.Box.Query<Label>().ForEach(x => x.pickingMode = mode);
+        }
+
+        void Close(int index)
+        {
+            var l = levels[index];
+            if (!l.Shown) return;
+            l.Shown = false;
+            l.Locked = false;
+            l.Text = null;
+            l.HoverLink = null;
+            l.Term = null;
+            SetPicking(l, false);
+            l.Bar.style.display = DisplayStyle.None;
+            l.Box.style.display = DisplayStyle.None;
+        }
+
+        // ---- the first box --------------------------------------------------------------------------------------
 
         void Show(string given)
         {
@@ -293,46 +480,55 @@ namespace Utils
             if (more >= 0)
                 given = moreHidden ? given.Substring(0, more).TrimEnd('\n') : given.Remove(more, 1);
             string formatted = Tooltips.Format != null ? Tooltips.Format(given) : given;
-            if (!shown)
+            ShowLevel(First, formatted);
+        }
+
+        void ShowLevel(Level l, string formatted)
+        {
+            if (!l.Shown)
             {
-                shown = true;
-                Box.style.display = DisplayStyle.Flex;
-                Box.style.visibility = Visibility.Hidden;     // until laid out, so it never shows at the wrong place
-                revealFrame = Time.frameCount + 1;
+                l.Shown = true;
+                l.Locked = false;
+                l.ShownAt = Time.unscaledTime;
+                l.Box.style.display = DisplayStyle.Flex;
+                l.Box.style.visibility = Visibility.Hidden;     // until laid out, so it never shows at the wrong place
+                l.RevealFrame = Time.frameCount + 1;
             }
-            if (formatted != text)
+            if (formatted != l.Text)
             {
-                text = formatted;
-                SetText(formatted);
-                if (Box.style.visibility == Visibility.Hidden) revealFrame = Time.frameCount + 1;
+                l.Text = formatted;
+                SetText(l, formatted);
+                l.HasLinks = TextTokens.HasTermLinks(formatted);
+                l.Bar.style.display = l.HasLinks ? DisplayStyle.Flex : DisplayStyle.None;
+                if (!l.Locked) l.Bar.style.width = Length.Percent(0);
+                if (l.Locked) SetPicking(l, true);
+                if (l.Box.style.visibility == Visibility.Hidden) l.RevealFrame = Time.frameCount + 1;
             }
-            Box.BringToFront();
+            l.Box.BringToFront();
         }
 
         void Hide()
         {
-            if (!shown) return;
-            shown = false;
-            text = raw = null;
+            for (int k = levels.Count - 1; k >= 0; k--) Close(k);
+            raw = null;
             moreHidden = false;
-            Box.style.display = DisplayStyle.None;
         }
 
         // ---- inline icons -----------------------------------------------------------------------------------
 
-        void SetText(string formatted)
+        void SetText(Level l, string formatted)
         {
             // Every text as rows of runs: a lone label in the absolutely placed box is measured at its full width and
             // runs out past the box's max-width instead of wrapping; a run in a row shrinks to the box and wraps. The
             // plain label stays for the default style's one-liners (no style sheet: no max-width to wrap at).
             bool icons = !plainStyle || formatted.IndexOf(Tooltips.IconStart) >= 0 || formatted.IndexOf('\n') >= 0
                          || formatted.IndexOf(Tooltips.HeadMark) >= 0;
-            Label.style.display = icons ? DisplayStyle.None : DisplayStyle.Flex;
-            rows.style.display = icons ? DisplayStyle.Flex : DisplayStyle.None;
-            if (!icons) { Label.text = formatted; return; }
-            Label.text = "";
-            rows.Clear();
-            var open = new System.Collections.Generic.List<string>();   // colour tags open where a run starts
+            l.Label.style.display = icons ? DisplayStyle.None : DisplayStyle.Flex;
+            l.Rows.style.display = icons ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!icons) { l.Label.text = formatted; return; }
+            l.Label.text = "";
+            l.Rows.Clear();
+            var open = new List<string>();   // colour tags open where a run starts
             foreach (string given in formatted.Split('\n'))
             {
                 string line = given;
@@ -350,15 +546,15 @@ namespace Utils
                 {
                     int start = line.IndexOf(Tooltips.IconStart, at);
                     int end = start >= 0 ? line.IndexOf(Tooltips.IconEnd, start + 1) : -1;
-                    if (start < 0 || end < 0) { AddRun(row, line.Substring(at), open); break; }
-                    AddRun(row, line.Substring(at, start - at), open);
-                    AddIcon(row, line.Substring(start + 1, end - start - 1));
+                    if (start < 0 || end < 0) { AddRun(l, row, line.Substring(at), open); break; }
+                    AddRun(l, row, line.Substring(at, start - at), open);
+                    AddIcon(l, row, line.Substring(start + 1, end - start - 1));
                     at = end + 1;
                 }
-                if (row.childCount == 0) AddRun(row, " ", open);   // an empty line keeps its height
+                if (row.childCount == 0) AddRun(l, row, " ", open);   // an empty line keeps its height
                 if (head && Tooltips.HeadRun != null)
                     foreach (var child in row.Children()) if (child is Label run) Tooltips.HeadRun(run);
-                rows.Add(row);
+                l.Rows.Add(row);
             }
         }
 
@@ -377,7 +573,7 @@ namespace Utils
         }
 
         // a run of rich text, opening the colour tags still open before it and noting those it leaves open
-        void AddRun(VisualElement row, string run, System.Collections.Generic.List<string> open)
+        void AddRun(Level l, VisualElement row, string run, List<string> open)
         {
             if (run.Length == 0) return;
             string prefix = string.Concat(open);
@@ -387,15 +583,28 @@ namespace Utils
             while (lead < run.Length && run[lead] == ' ') lead++;
             while (trail < run.Length - lead && run[run.Length - 1 - trail] == ' ') trail++;
             if (lead > 0 || trail > 0)
-                run = new string('\u00A0', lead) + run.Substring(lead, run.Length - lead - trail) + new string('\u00A0', trail);
+                run = new string(' ', lead) + run.Substring(lead, run.Length - lead - trail) + new string(' ', trail);
             var label = TextRun(prefix + run);
             label.style.flexShrink = 1;
             label.style.minWidth = 0;
             label.style.whiteSpace = WhiteSpace.Normal;
+            if (run.IndexOf("<link=", StringComparison.Ordinal) >= 0)
+            {
+                // a term: hovered in a locked box, it opens its own tooltip (Nested)
+                label.RegisterCallback<PointerOverLinkTagEvent>(e =>
+                {
+                    string term = TextTokens.TermOf(e.linkID);
+                    if (term == null) return;
+                    l.HoverLink = term;
+                    l.HoverStart = Time.unscaledTime;
+                });
+                label.RegisterCallback<PointerOutLinkTagEvent>(_ => l.HoverLink = null);
+                label.RegisterCallback<PointerLeaveEvent>(_ => l.HoverLink = null);
+            }
             row.Add(label);
         }
 
-        static void Track(string run, System.Collections.Generic.List<string> open)
+        static void Track(string run, List<string> open)
         {
             for (int i = run.IndexOf('<'); i >= 0; i = run.IndexOf('<', i + 1))
             {
@@ -408,7 +617,7 @@ namespace Utils
             }
         }
 
-        void AddIcon(VisualElement row, string name)
+        void AddIcon(Level l, VisualElement row, string name)
         {
             var tex = Tooltips.Icon?.Invoke(name);
             if (tex == null) return;
@@ -421,23 +630,24 @@ namespace Utils
             icon.style.flexShrink = 0;
             icon.AddToClassList("archon-tooltip-icon");
             // taller than the text: overlap the lines around rather than push them apart; smaller: centred on the line
-            float over = Mathf.Max(0f, size.y - Box.resolvedStyle.fontSize) / 2f;
+            float font = l.Box.resolvedStyle.fontSize;
+            float over = Mathf.Max(0f, size.y - font) / 2f;
             icon.style.marginTop = icon.style.marginBottom = -Mathf.Floor(over);
-            if (size.y < Box.resolvedStyle.fontSize) icon.style.alignSelf = Align.Center;
+            if (size.y < font) icon.style.alignSelf = Align.Center;
             row.Add(icon);
         }
 
-        void Place(Vector2 at)
+        void Place(Level l, Vector2 at)
         {
             Rect area = Root.layout;
-            Vector2 size = Box.layout.size;
+            Vector2 size = l.Box.layout.size;
             if (float.IsNaN(size.x) || float.IsNaN(area.width)) return;
             float x = at.x + Offset.x, y = at.y + Offset.y;
             if (x + size.x > area.width) x = at.x - size.x - 4f;     // no room on the right: the pointer's left
             if (y + size.y > area.height) y = at.y - size.y - 4f;    // no room below: above the pointer
-            Box.style.left = Mathf.Max(0f, x);
-            Box.style.top = Mathf.Max(0f, y);
-            if (Time.frameCount >= revealFrame) Box.style.visibility = Visibility.Visible;
+            l.Box.style.left = Mathf.Max(0f, x);
+            l.Box.style.top = Mathf.Max(0f, y);
+            if (Time.frameCount >= l.RevealFrame) l.Box.style.visibility = Visibility.Visible;
         }
     }
 }

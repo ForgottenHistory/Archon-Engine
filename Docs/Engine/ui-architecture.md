@@ -293,7 +293,8 @@ When converting existing uGUI:
 - UI Builder Guide (visual editor)
 
 **Internal References**:
-- `Scripts/Utils/Tooltips.cs` - Tooltips for runtime panels (see Tooltips below)
+- `Scripts/Utils/Tooltips.cs` - Tooltips for runtime panels, nested term tooltips (see Tooltips below)
+- `Scripts/Utils/TextIcons.cs`, `Scripts/Utils/TextTokens.cs` - Inline icons and terms in any text (see below)
 - `Assets/Game/UI/ProvinceInfoPanel.cs` - Corner-anchored panel with color indicators
 - `Assets/Game/UI/LoadingScreenUI.cs` - Fullscreen overlay with progress bar
 - `Assets/Game/UI/CountrySelectionUI.cs` - Fullscreen overlay with button
@@ -341,6 +342,41 @@ name (a font asset made at runtime).
 tags carry over an icon. The runs' vertical margins in the game's stylesheet set the line spacing (UI Toolkit has no
 line height). Bitmap (static) font assets can't be used: the Advanced Text Generator refuses them
 ([log](../Log/2026/12/02/2-tooltip-inline-icons.md)).
+
+These pictures suit meters and bars drawn on a line of their own. Icons the size of the text go in the text itself
+(below), so they flow and wrap with it the same way in a tooltip and in any label.
+
+## Inline icons in text
+
+`Utils.TextIcons` (`Scripts/Utils/TextIcons.cs`) packs the textures a game registers into one TextCore sprite asset
+at runtime and makes it the panel's default sprite asset, so rich text `<sprite name="x">` draws them inside the text
+of every label and tooltip on that panel, scaled to the font size and sitting on the baseline.
+
+- **Game, once**: `TextIcons.Register(name, texture, words)` per icon, then `TextIcons.Attach(panelSettings)`. Panels
+  without text settings get a copy of the defaults. Registering later rebuilds the asset.
+- **Writing**: text says `{icon:NAME}`; `Utils.TextTokens.Expand(text)` turns it into the sprite tag. Labels expand
+  their own text; tooltips through `Tooltips.Format = TextTokens.Expand`.
+- **Words fallback**: an icon carries its words. When the sprite asset can't be built (`Ready` false) or icons are
+  turned off (`Enabled`), tokens expand to the words, so text never shows a broken tag.
+- **Constraints**: icons are drawn at one cell height (`CellHeight`) and scaled by the text; sprite rich text needs
+  the Advanced Text Generator path; the sprite asset is built through internal setters (kept from stripping by the
+  engine's `link.xml`). Tinted icons (`tint`) take the text's colour.
+
+## Terms (nested tooltips)
+
+A term is a word with its own explanation, as in CK3 and Victoria 3. `{term:ID}` or `{term:ID|other words}` in text
+expands (`TextTokens.Expand`) to an underlined link (`TextTokens.TermStyle`) carrying the term's id; the term's text
+is the game's, registered from data (`TextTokens.RegisterTerm(id, name, text)`), and may hold icons and terms itself.
+
+- **In tooltips**: a tooltip that holds a term locks after `TooltipLayer.LockDelay` (a thin bar, class
+  `archon-tooltip-lock`, fills across its top while it waits), or at once with a middle click. Locked, it stays when
+  the pointer moves onto it; resting on a term for `TermDelay` opens the term's tooltip beside it (class
+  `archon-tooltip-nested`), which can lock and nest again. Moving off a nested one closes the deeper ones; off all of
+  them for `LeaveGrace`, or a click elsewhere, closes the stack. Tooltips without terms behave as before.
+- **In labels**: `TextTokens.EnableTerms(label)` shows a term's tooltip while the pointer is over it (the label's own
+  tooltip otherwise), so panels can underline the same words.
+- **Rules**: terms explain words, never actions; keep a term's text short (what it is, what it does to us). Terms with
+  no registered text read as plain words.
 
 ## UI Presenter Pattern for Complex Panels
 

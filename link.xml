@@ -1,0 +1,11 @@
+<linker>
+  <!-- Utils.TextIcons builds TextCore sprite assets at runtime and sets their atlas and face info by reflection
+       (no public setters); keep those members in IL2CPP builds. -->
+  <assembly fullname="UnityEngine.TextCoreTextEngineModule">
+    <type fullname="UnityEngine.TextCore.Text.SpriteAsset" preserve="all" />
+    <type fullname="UnityEngine.TextCore.Text.TextAsset" preserve="all" />
+  </assembly>
+  <assembly fullname="UnityEngine.UIElementsModule">
+    <type fullname="UnityEngine.UIElements.PanelTextSettings" preserve="all" />
+  </assembly>
+</linker>
