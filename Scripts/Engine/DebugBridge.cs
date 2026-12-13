@@ -60,6 +60,9 @@ namespace Engine
 
         sealed class Entry { public string Help; public Action<Request> Handler; }
 
+        // the game's explanations of a pause (AddPauseReason): advance and time name what stopped the clock
+        static readonly List<Func<string>> pauseReasons = new List<Func<string>>();
+
         static readonly Dictionary<string, Entry> commands = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
         static readonly ConcurrentQueue<Request> queue = new ConcurrentQueue<Request>();
         static readonly List<Request> waiting = new List<Request>();
@@ -78,6 +81,7 @@ namespace Engine
             commands.Clear();
             while (queue.TryDequeue(out _)) { }
             waiting.Clear();
+            pauseReasons.Clear();
             lock (logLines) logLines.Clear();
         }
 
@@ -85,6 +89,28 @@ namespace Engine
         /// through the request. A later registration of the same name replaces the earlier.</summary>
         public static void Register(string name, string help, Action<Request> handler) =>
             commands[name] = new Entry { Help = help, Handler = handler };
+
+        /// <summary>Add an explanation of why the game may be paused: called on the main thread with the game state
+        /// available, it returns a short line (such as "event open: #3 bad_harvest, answer with choose 3 N") or
+        /// null when it holds nothing up. advance stops when something pauses the clock early and answers with
+        /// these lines, and time lists them, so a client never waits on a clock the game stopped.</summary>
+        public static void AddPauseReason(Func<string> reason)
+        {
+            if (reason != null && !pauseReasons.Contains(reason)) pauseReasons.Add(reason);
+        }
+
+        static string PauseReasons()
+        {
+            var lines = new List<string>();
+            foreach (var reason in pauseReasons)
+            {
+                string line;
+                try { line = reason(); }
+                catch (Exception e) { line = $"({e.GetType().Name} asking why: {e.Message})"; }
+                if (!string.IsNullOrEmpty(line)) lines.Add(line);
+            }
+            return lines.Count == 0 ? "" : "\n  " + string.Join("\n  ", lines);
+        }
 
         /// <summary>Start listening (editor and development builds; a second call does nothing).</summary>
         public static void Start(int port = DefaultPort)
@@ -240,7 +266,8 @@ namespace Engine
             {
                 var time = TimeOrNull();
                 if (time == null) { r.Fail("no game running"); return; }
-                r.Reply($"{time.GetFormattedDate()} tick {time.CurrentTick} speed {time.GameSpeed} {(time.IsPaused ? "paused" : "running")}");
+                r.Reply($"{time.GetFormattedDate()} tick {time.CurrentTick} speed {time.GameSpeed} {(time.IsPaused ? "paused" : "running")}"
+                        + (time.IsPaused ? PauseReasons() : ""));
             });
             Register("pause", "pause time", r =>
             {
@@ -269,18 +296,37 @@ namespace Engine
                 }
                 r.Reply(time.ThreadMode.ToString().ToLowerInvariant());
             });
-            Register("advance", "advance N [hours]: run N days (or hours) at top speed, then pause; answers when done", r =>
+            Register("advance", "advance N [hours] [xSPEED]: run N days (or hours) at top speed (default x" + AdvanceSpeed + "), then pause; answers when done, or early when the game pauses itself (an event), saying why", r =>
             {
                 var time = TimeOrNull();
                 if (time == null) { r.Fail("no game running"); return; }
                 if (r.Words.Length == 0 || !int.TryParse(r.Words[0], out int n) || n <= 0) { r.Fail("advance N [hours]"); return; }
-                bool hours = r.Words.Length > 1 && r.Words[1].StartsWith("hour", StringComparison.OrdinalIgnoreCase);
+                bool hours = false;
+                int advanceSpeed = AdvanceSpeed;
+                for (int w = 1; w < r.Words.Length; w++)
+                {
+                    if (r.Words[w].StartsWith("hour", StringComparison.OrdinalIgnoreCase)) hours = true;
+                    else if (r.Words[w].Length > 1 && (r.Words[w][0] == 'x' || r.Words[w][0] == 'X')
+                             && int.TryParse(r.Words[w].Substring(1), out int sp) && sp > 0) advanceSpeed = sp;
+                    else { r.Fail("advance N [hours] [xSPEED]"); return; }
+                }
                 ulong target = time.CurrentTick + (ulong)(hours ? n : n * 24);
                 int speedBefore = time.GameSpeed;
-                time.SetSpeed(AdvanceSpeed);
+                time.SetSpeed(advanceSpeed);
                 time.StartTime();
                 Until(r, () =>
                 {
+                    if (time.CurrentTick < target && time.IsPaused)
+                    {
+                        // the game stopped the clock itself (an event waiting for an answer): don't wait for a date
+                        // that will never come; restore the speed so the next run goes as before
+                        time.SetSpeed(speedBefore > 0 ? speedBefore : 1);
+                        time.PauseTime();
+                        ulong left = target - time.CurrentTick;
+                        r.Reply($"{time.GetFormattedDate()} tick {time.CurrentTick}: stopped early, the game paused "
+                                + $"({(hours ? left + " hours" : (left + 23) / 24 + " days")} short){PauseReasons()}");
+                        return true;
+                    }
                     if (time.CurrentTick < target) return false;
                     time.PauseTime();
                     time.SetSpeed(speedBefore > 0 ? speedBefore : 1);
@@ -341,7 +387,7 @@ namespace Engine
         }
 
         /// <summary>The time multiplier advance runs at (the game sets its top speed).</summary>
-        public static int AdvanceSpeed = 50;
+        public static int AdvanceSpeed = 500;
 
         static Core.Systems.TimeManager TimeOrNull()
         {
