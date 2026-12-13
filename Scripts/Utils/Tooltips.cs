@@ -45,6 +45,13 @@ namespace Utils
         /// <summary>Marks where a tooltip's delayed part starts (raw text, see the class notes).</summary>
         public const char MoreMark = '\uE002';
 
+        /// <summary>Starts a heading line in formatted text: the line's row gets the class "archon-tooltip-head" and its
+        /// text runs go through <see cref="HeadRun"/> (a game sets a heading font there, say, over a prose body).</summary>
+        public const char HeadMark = '\uE003';
+
+        /// <summary>Styles each text run of a heading line (<see cref="HeadMark"/>); null: styled by USS alone.</summary>
+        public static Action<Label> HeadRun;
+
         /// <summary>The texture of an inline icon by name (null: left out).</summary>
         public static Func<string, Texture2D> Icon;
 
@@ -318,20 +325,26 @@ namespace Utils
             // Every text as rows of runs: a lone label in the absolutely placed box is measured at its full width and
             // runs out past the box's max-width instead of wrapping; a run in a row shrinks to the box and wraps. The
             // plain label stays for the default style's one-liners (no style sheet: no max-width to wrap at).
-            bool icons = !plainStyle || formatted.IndexOf(Tooltips.IconStart) >= 0 || formatted.IndexOf('\n') >= 0;
+            bool icons = !plainStyle || formatted.IndexOf(Tooltips.IconStart) >= 0 || formatted.IndexOf('\n') >= 0
+                         || formatted.IndexOf(Tooltips.HeadMark) >= 0;
             Label.style.display = icons ? DisplayStyle.None : DisplayStyle.Flex;
             rows.style.display = icons ? DisplayStyle.Flex : DisplayStyle.None;
             if (!icons) { Label.text = formatted; return; }
             Label.text = "";
             rows.Clear();
             var open = new System.Collections.Generic.List<string>();   // colour tags open where a run starts
-            foreach (string line in formatted.Split('\n'))
+            foreach (string given in formatted.Split('\n'))
             {
+                string line = given;
+                int mark = line.IndexOf(Tooltips.HeadMark);   // anywhere in the line (a colour tag may come first)
+                bool head = mark >= 0;
+                if (head) line = line.Remove(mark, 1);
                 var row = new VisualElement { pickingMode = PickingMode.Ignore };
                 row.style.flexDirection = FlexDirection.Row;
                 row.style.flexWrap = Wrap.NoWrap;   // a long run wraps inside itself, beside the icon before it
                 row.style.alignItems = Align.FlexStart;   // an icon stays on the first line of a wrapped run
                 row.AddToClassList("archon-tooltip-row");
+                if (head) row.AddToClassList("archon-tooltip-head");
                 int at = 0;
                 while (at <= line.Length)
                 {
@@ -343,6 +356,8 @@ namespace Utils
                     at = end + 1;
                 }
                 if (row.childCount == 0) AddRun(row, " ", open);   // an empty line keeps its height
+                if (head && Tooltips.HeadRun != null)
+                    foreach (var child in row.Children()) if (child is Label run) Tooltips.HeadRun(run);
                 rows.Add(row);
             }
         }

@@ -331,6 +331,10 @@ after `MoreDelay` (1 s) on the element, or with the pointer resting over the wor
 at a glance ([log](../Log/2026/12/11/1-tooltip-delayed-part.md)). `TooltipLayer.PointerOverride` puts the pointer
 somewhere else for a test (the bridge's `hover`).
 
+**Heading lines**: a line holding `Tooltips.HeadMark` gets the row class `archon-tooltip-head`, and each of its text
+runs goes through `Tooltips.HeadRun` (null: USS alone): a game can set a heading font over a prose body that USS can't
+name (a font asset made at runtime).
+
 **Inline icons**: `Format` may put `Tooltips.IconMark(name)` in the text; `Tooltips.Icon(name)` gives its texture
 (null: left out). Text with icons or several lines is laid out as a row per line (`archon-tooltip-row`) of text runs
 (`archon-tooltip-text`) and images (`archon-tooltip-icon`); a run wraps beside the icon before it, and open colour
