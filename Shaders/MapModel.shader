@@ -21,7 +21,7 @@ Shader "Archon/MapModel"
         Tags
         {
             "RenderType" = "Opaque"
-            "Queue" = "Transparent-65"  // 2935: after the map's draped lines (rivers 2890, borders 2900+, ZTest Always), before atmosphere 2940
+            "Queue" = "Transparent-45"  // 2955 (MapModel.RenderQueue): after the draped lines (2890, 2900+), the atmosphere (2940) and the map labels (2950, ZTest Always), so names never cross a figure or a town; before markers (2960)
             "RenderPipeline" = "UniversalPipeline"
         }
 

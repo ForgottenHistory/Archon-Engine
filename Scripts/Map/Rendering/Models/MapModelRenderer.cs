@@ -36,7 +36,8 @@ namespace Map.Rendering.Models
     /// a matrix relative to its map anchor, the anchor and the bone texture row. The shader skins from the
     /// model's bone texture and stands the anchor on the heightmap. Figures are culled on the CPU by screen and
     /// by zoom (Fade: screen px per map px, hidden below x, fully shown above y; they dither in between; (0, 0) turns
-    /// it off). Opacity fades every figure at once (a game showing them by camera zoom instead).
+    /// it off). Opacity fades every figure at once (a game showing them by camera zoom instead). SeenFrom leans figures
+    /// back from a camera looking down on them steeply, so they show their fronts.
     /// Animation runs on real time (presentation), not game time.
     /// </summary>
     public sealed class MapModelRenderer : MonoBehaviour
@@ -94,6 +95,11 @@ namespace Map.Rendering.Models
         public Vector2 Fade { get; set; } = new Vector2(2f, 3f);
         /// <summary>All figures' opacity (dithered), times each one's zoom fade; 0 draws nothing.</summary>
         public float Opacity { get; set; } = 1f;
+        /// <summary>Degrees above the horizon a figure is seen from at most: one the camera looks down on more steeply
+        /// leans back, its top away from the camera, by the difference (a camera straight above and 40 here: a 50
+        /// degree lean), so a soldier seen from above still shows his front. 90: figures stand upright (static models
+        /// such as cities, whose parts stand on their own ground points).</summary>
+        public float SeenFrom { get; set; } = 90f;
         public int FigureCount => figures.Count;
         /// <summary>Instances drawn last frame (figures and their attachments).</summary>
         public int DrawnInstances { get; private set; }
@@ -265,8 +271,9 @@ namespace Map.Rendering.Models
                 float zoom = wppX / worldPerScreenPx;
                 if (zoom < fade.x) continue;
                 float a = (fade.y > fade.x ? Mathf.Clamp01((zoom - fade.x) / (fade.y - fade.x)) : 1f) * Mathf.Clamp01(Opacity);
-                var local = Matrix4x4.TRS(Vector3.zero, Quaternion.Euler(0f, spec.Yaw, 0f),
-                                          Vector3.one * (spec.Scale * f.Run.Entity.Scale));
+                var turn = Quaternion.Euler(0f, spec.Yaw, 0f);
+                if (SeenFrom < 90f) turn = Lean(cam, anchorWorld) * turn;
+                var local = Matrix4x4.TRS(Vector3.zero, turn, Vector3.one * (spec.Scale * f.Run.Entity.Scale));
                 Emit(f.Run, spec.State, local, new Vector2(anchorWorld.x, anchorWorld.z), a, now);
             }
 
@@ -295,6 +302,26 @@ namespace Map.Rendering.Models
                                                          ShadowCastingMode.Off, false, gameObject.layer);
                 DrawnInstances += list.Count;
             }
+        }
+
+        /// <summary>The lean of a figure standing at anchor (SeenFrom): about the horizontal axis across the line to
+        /// the camera, its up axis tipped away from the camera by how much higher than SeenFrom the camera is.</summary>
+        private Quaternion Lean(Camera cam, Vector3 anchor)
+        {
+            Vector3 toCam = cam.transform.position - Map.CameraControllers.MapWrap.NearView(anchor);
+            var flat = new Vector3(toCam.x, 0f, toCam.z);
+            if (flat.sqrMagnitude < 1e-10f)
+            {
+                // straight above: towards the bottom of the screen
+                Vector3 down = -cam.transform.up;
+                flat = new Vector3(down.x, 0f, down.z);
+                if (flat.sqrMagnitude < 1e-10f) return Quaternion.identity;
+            }
+            float elevation = Mathf.Atan2(toCam.y, new Vector2(toCam.x, toCam.z).magnitude) * Mathf.Rad2Deg;
+            float lean = Mathf.Clamp(elevation - SeenFrom, 0f, 89f) * Mathf.Deg2Rad;
+            if (lean <= 0f) return Quaternion.identity;
+            Vector3 up = Vector3.up * Mathf.Cos(lean) - flat.normalized * Mathf.Sin(lean);
+            return Quaternion.FromToRotation(Vector3.up, up);
         }
 
         private void Dispose()

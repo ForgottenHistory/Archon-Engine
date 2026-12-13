@@ -42,7 +42,7 @@ namespace Map.Rendering.Models
     /// </summary>
     public sealed class MapModel : IDisposable
     {
-        public const int RenderQueue = 2935;
+        public const int RenderQueue = 2955;   // after the map labels (2950, ZTest Always): figures and towns stand over the names; before markers (2960)
 
         public string Path { get; private set; }
         public Mesh Mesh { get; private set; }

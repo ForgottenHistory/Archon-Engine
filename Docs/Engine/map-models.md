@@ -41,12 +41,13 @@ glTF is right-handed, Unity left-handed: X is mirrored on load (positions, norma
 
 - `MapFigure`: key (keeps the animation across `SetFigures`), entity, map pixel, yaw (0 = +Z = map north), scale (world units per model unit, times the entity's scale), state.
 - Per frame: CPU culling by viewport and by zoom (`Fade`: screen px per map px, hidden below x, fully shown above y, dithered in between; (0, 0) turns it off; `Opacity` fades every figure at once, for a game that shows them by camera zoom instead), then one `Graphics.DrawMeshInstancedProcedural` per model and material. Per instance: a matrix to anchor-relative world space, the anchor's x/z, the bone row and the fade. The shader stands the anchor on the heightmap (`_HeightmapTexture`, `_HeightScale`, as the map does).
+- Lean (`SeenFrom`, degrees above the horizon): a camera looking down more steeply than this on a figure tips the figure back, its top away from the camera, by the difference, about the horizontal axis across the line to the camera. A soldier seen from straight above would show only his helmet; leaned, he shows his front, as Paradox's unit models do. 90 (the default) leaves figures upright; static models standing on their own ground points (towns) keep it.
 - Lighting: a fixed light (`_ModelLightDir`, ambient and diffuse in `_ModelLight`) and the map's night (`DayNight.hlsl`).
 - Animation runs on real time (presentation), not game time.
 
 ## Render queue
 
-**2935**, a material queue (`MapModel.RenderQueue`): after the map's draped overlays (rivers 2890, line layers 2893+, borders 2900+), which draw with `ZTest Always` and would cover anything drawn before them; before the atmosphere (2940), labels (2950) and markers (2960). The figure depth-tests against the terrain and writes depth.
+**2955**, a material queue (`MapModel.RenderQueue`): after the map's draped overlays (rivers 2890, line layers 2893+, borders 2900+) and the map labels (2950), which draw with `ZTest Always` and would cover anything drawn before them, so no line or name crosses a figure or a town; before markers (2960). The figure depth-tests against the terrain and writes depth. It also comes after the atmosphere (2940): figures are shown close in, where the haze is gone.
 
 ## Not yet
 
