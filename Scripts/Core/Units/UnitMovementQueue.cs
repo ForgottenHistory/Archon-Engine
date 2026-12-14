@@ -244,6 +244,16 @@ namespace Core.Units
         }
 
         /// <summary>
+        /// Drop the rest of a unit's path: it ends its march where it stands, or at the end of the leg it is on.
+        /// For an Arrived handler that stops a unit where it has just arrived (CancelMovement finds nothing to
+        /// cancel there: the unit is between legs).
+        /// </summary>
+        public void ClearPath(ushort unitID)
+        {
+            unitPaths.Remove(unitID);
+        }
+
+        /// <summary>
         /// Cancel a unit's movement (unit stays at origin)
         /// </summary>
         public void CancelMovement(ushort unitID)

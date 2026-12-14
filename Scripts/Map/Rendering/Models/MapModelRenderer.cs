@@ -261,6 +261,7 @@ namespace Map.Rendering.Models
             float p11 = Mathf.Abs(cam.projectionMatrix[1, 1]);
             float wppX = worldSize.x / mapWidth, wppZ = worldSize.z / mapHeight;
             Vector2 fade = Fade;
+            Quaternion lean = SeenFrom < 90f ? Lean(cam) : Quaternion.identity;
             foreach (var f in figures.Values)
             {
                 var spec = f.Spec;
@@ -272,7 +273,7 @@ namespace Map.Rendering.Models
                 if (zoom < fade.x) continue;
                 float a = (fade.y > fade.x ? Mathf.Clamp01((zoom - fade.x) / (fade.y - fade.x)) : 1f) * Mathf.Clamp01(Opacity);
                 var turn = Quaternion.Euler(0f, spec.Yaw, 0f);
-                if (SeenFrom < 90f) turn = Lean(cam, anchorWorld) * turn;
+                turn = lean * turn;
                 var local = Matrix4x4.TRS(Vector3.zero, turn, Vector3.one * (spec.Scale * f.Run.Entity.Scale));
                 Emit(f.Run, spec.State, local, new Vector2(anchorWorld.x, anchorWorld.z), a, now);
             }
@@ -304,23 +305,22 @@ namespace Map.Rendering.Models
             }
         }
 
-        /// <summary>The lean of a figure standing at anchor (SeenFrom): about the horizontal axis across the line to
-        /// the camera, its up axis tipped away from the camera by how much higher than SeenFrom the camera is.</summary>
-        private Quaternion Lean(Camera cam, Vector3 anchor)
+        /// <summary>The figures' lean (SeenFrom), one for the whole view: about the horizontal axis across the camera's
+        /// line of sight, their up axis tipped away from the camera (towards the top of the screen) by how much more
+        /// steeply than SeenFrom the camera looks down. From the view's direction, not from where each figure stands
+        /// under the camera: close in the camera is almost overhead, and the direction from a figure to it swings
+        /// right round as the figure crosses the point below the camera (figures fell over as the view moved).</summary>
+        private Quaternion Lean(Camera cam)
         {
-            Vector3 toCam = cam.transform.position - Map.CameraControllers.MapWrap.NearView(anchor);
-            var flat = new Vector3(toCam.x, 0f, toCam.z);
-            if (flat.sqrMagnitude < 1e-10f)
-            {
-                // straight above: towards the bottom of the screen
-                Vector3 down = -cam.transform.up;
-                flat = new Vector3(down.x, 0f, down.z);
-                if (flat.sqrMagnitude < 1e-10f) return Quaternion.identity;
-            }
-            float elevation = Mathf.Atan2(toCam.y, new Vector2(toCam.x, toCam.z).magnitude) * Mathf.Rad2Deg;
+            Vector3 forward = cam.transform.forward, top = cam.transform.up;
+            // away from the camera along the ground: the view's forward and the screen's up both point there for a
+            // camera looking down, and never vanish together
+            var away = new Vector3(forward.x + top.x, 0f, forward.z + top.z);
+            if (away.sqrMagnitude < 1e-10f) return Quaternion.identity;
+            float elevation = Mathf.Asin(Mathf.Clamp(-forward.y, -1f, 1f)) * Mathf.Rad2Deg;
             float lean = Mathf.Clamp(elevation - SeenFrom, 0f, 89f) * Mathf.Deg2Rad;
             if (lean <= 0f) return Quaternion.identity;
-            Vector3 up = Vector3.up * Mathf.Cos(lean) - flat.normalized * Mathf.Sin(lean);
+            Vector3 up = Vector3.up * Mathf.Cos(lean) + away.normalized * Mathf.Sin(lean);
             return Quaternion.FromToRotation(Vector3.up, up);
         }
 
