@@ -41,7 +41,7 @@ namespace StarterKit.Systems
             gameState = FindAnyObjectByType<GameState>();
             if (gameState == null || gameState.Time == null)
             {
-                ArchonLogger.LogWarning("LongRunDiagnostic: GameState not ready, retrying in Update", "game_hegemon");
+                ArchonLogger.LogWarning("LongRunDiagnostic: GameState not ready, retrying in Update", "starter_kit");
                 return;
             }
             BeginTracking();
@@ -77,7 +77,7 @@ namespace StarterKit.Systems
             monthSub = gameState.EventBus.Subscribe<MonthlyTickEvent>(OnMonthlyTickStart);
 
             isRunning = true;
-            ArchonLogger.Log($"[LongRunDiagnostic] Started tracking from year {startYear}", "game_hegemon");
+            ArchonLogger.Log($"[LongRunDiagnostic] Started tracking from year {startYear}", "starter_kit");
         }
 
         private void OnMonthlyTickStart(MonthlyTickEvent evt)
@@ -120,7 +120,7 @@ namespace StarterKit.Systems
                 $"  Memory: {memoryMB}MB managed, {totalAllocMB}MB total Unity\n" +
                 $"===\n";
 
-            ArchonLogger.Log(report, "game_hegemon");
+            ArchonLogger.Log(report, "starter_kit");
             Debug.Log(report);
 
             // Reset per-segment tracking
@@ -144,7 +144,7 @@ namespace StarterKit.Systems
                 if (totalYearsElapsed > 0)
                 {
                     LogReport(currentYear, totalYearsElapsed);
-                    ArchonLogger.Log($"[LongRunDiagnostic] Final report at year {currentYear}", "game_hegemon");
+                    ArchonLogger.Log($"[LongRunDiagnostic] Final report at year {currentYear}", "starter_kit");
                 }
 
                 yearSub?.Dispose();

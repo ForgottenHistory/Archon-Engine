@@ -69,10 +69,11 @@ namespace Map.Rendering.Border
         }
 
         /// <summary>
-        /// Save curve points debug visualization to disk
+        /// Save curve points debug visualization to disk (default: curve_points_debug.png in the persistent data folder)
         /// </summary>
-        public void SaveCurvePointsDebug(string outputPath = "D:/Stuff/My Games/Hegemon/curve_points_debug.png")
+        public void SaveCurvePointsDebug(string outputPath = null)
         {
+            outputPath ??= System.IO.Path.Combine(UnityEngine.Application.persistentDataPath, "curve_points_debug.png");
             var debugTexture = GenerateCurveDebugTexture();
             if (debugTexture == null)
             {
