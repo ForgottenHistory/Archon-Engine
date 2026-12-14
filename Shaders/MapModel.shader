@@ -6,8 +6,8 @@ Shader "Archon/MapModel"
     // fade (dithered). Per vertex: bone indices in uv1, weights in uv2 (MapModel).
     // _BoneTex: per row, per bone three texels = the first three rows of its skin matrix (point, linear).
     // Vertex colour (MapModel: COLOR_0, white without) multiplies the diffuse texture.
-    // uv3 (optional): the vertex's ground point in model space (x, z); the vertex stands on the terrain height
-    // there instead of the anchor's, so each part of a static model (a city's houses) sits on its own ground.
+    // uv3: the vertex's ground point in model space (x, z; MapModel writes zeros for a model without _GROUND: the
+    // anchor); the vertex stands on the terrain height there instead of the anchor's, so each part of a static model (a city's houses) sits on its own ground.
     Properties
     {
         _MainTex ("Diffuse", 2D) = "white" {}

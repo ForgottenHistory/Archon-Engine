@@ -123,7 +123,6 @@ namespace Map.Rendering.Models
             var bones = new List<Vector4>();
             var weights = new List<Vector4>();
             var grounds = new List<Vector2>();
-            bool anyGround = false;
             var colors = new List<Color>();
             var submeshes = new List<int[]>();
             var materials = new List<Material>();
@@ -144,7 +143,6 @@ namespace Map.Rendering.Models
                     float[] n = attrs["NORMAL"] != null ? glb.Floats((int)attrs["NORMAL"]) : null;
                     float[] uv = attrs["TEXCOORD_0"] != null ? glb.Floats((int)attrs["TEXCOORD_0"]) : null;
                     float[] gp = attrs["_GROUND"] != null ? glb.Floats((int)attrs["_GROUND"]) : null;
-                    anyGround |= gp != null;
                     float[] vc = attrs["COLOR_0"] != null ? glb.Floats((int)attrs["COLOR_0"]) : null;
                     int vcComps = attrs["COLOR_0"] != null ? glb.Shape((int)attrs["COLOR_0"]).components : 0;
                     bool skinned = nodeSkinned && attrs["JOINTS_0"] != null && attrs["WEIGHTS_0"] != null;
@@ -197,7 +195,9 @@ namespace Map.Rendering.Models
             Mesh.SetUVs(0, uvs);
             Mesh.SetUVs(1, bones);
             Mesh.SetUVs(2, weights);
-            if (anyGround) Mesh.SetUVs(3, grounds);
+            // always written, zeros without _GROUND: the shader reads uv3 for every vertex, and a mesh without the
+            // stream gives it other data (seen: figures torn apart on sloping land, each vertex on its own height)
+            Mesh.SetUVs(3, grounds);
             Mesh.SetColors(colors);
             Mesh.subMeshCount = submeshes.Count;
             for (int s = 0; s < submeshes.Count; s++) Mesh.SetTriangles(submeshes[s], s, false);
