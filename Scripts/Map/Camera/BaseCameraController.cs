@@ -186,10 +186,19 @@ namespace Map.CameraControllers
         {
             if (!isInitialized) return;
 
-            HandleZoom();
-            HandleDragScroll();
-            HandleEdgeScroll();
-            HandleArrowKeys();
+            // Unfocused window or pointer off the view (another monitor): the map takes no input.
+            bool inputLive = Application.isFocused && PointerInsideView();
+            if (inputLive)
+            {
+                HandleZoom();
+                HandleDragScroll();
+                HandleEdgeScroll();
+            }
+            else
+            {
+                isDragging = false;
+            }
+            if (Application.isFocused) HandleArrowKeys();
 
             ApplySmoothMovement();
 
@@ -266,6 +275,12 @@ namespace Map.CameraControllers
                     targetPosition += new Vector3(offset.x, 0, offset.z);
                 }
             }
+        }
+
+        static bool PointerInsideView()
+        {
+            Vector3 m = Input.mousePosition;
+            return m.x >= 0f && m.y >= 0f && m.x <= Screen.width && m.y <= Screen.height;
         }
 
         void HandleDragScroll()
