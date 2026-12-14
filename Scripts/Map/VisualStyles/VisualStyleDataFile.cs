@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using UnityEngine;
+using Unity.Jobs;
 using Core.Loaders;
 using Core.Modding;
 using Map.Rendering;
@@ -575,8 +576,10 @@ namespace Archon.Engine.Map
 
         /// <summary>
         /// Texture entry: "path.png" or { texture: "path.png", filter: "point|bilinear|trilinear",
-        /// wrap: "repeat|clamp|mirror", linear: false, mipmaps: true, compress: false }. Path is relative to the data
-        /// directory. compress block-compresses the texture (for colour images, never for exact data such as ids).
+        /// wrap: "repeat|clamp|mirror", linear: false, mipmaps: true, compress: false, format: "rgba|rg" }. Path is
+        /// relative to the data directory. compress block-compresses the texture (for colour images, never for exact
+        /// data such as ids). format "rg" keeps only the red and green channels at 8 bits each, uncompressed and not
+        /// readable on the CPU (two-channel data such as normal maps: half of RGBA32, no block artifacts).
         /// </summary>
         private static Texture2D LoadTexture(JToken token, out string error)
         {
@@ -592,7 +595,8 @@ namespace Archon.Engine.Map
             bool linear = options != null && (bool?)options["linear"] == true;
             bool mipmaps = options == null || (bool?)options["mipmaps"] != false;
             bool compress = options != null && (bool?)options["compress"] == true;
-            string key = $"{path}|{linear}|{mipmaps}|{compress}|{options?["filter"]}|{options?["wrap"]}";
+            bool rg = string.Equals((string)options?["format"], "rg", System.StringComparison.OrdinalIgnoreCase);
+            string key = $"{path}|{linear}|{mipmaps}|{compress}|{rg}|{options?["filter"]}|{options?["wrap"]}";
 
             if (texturesThisApply.Contains(key) && loadedTextures.TryGetValue(key, out var shared) && shared != null)
                 return shared;
@@ -605,7 +609,9 @@ namespace Archon.Engine.Map
                 return null;
             }
 
-            if (compress)
+            if (rg)
+                texture = ToRG(texture, mipmaps, linear);
+            else if (compress)
                 texture.Compress(true); // DXT/BC on desktop: a quarter of RGBA32 (colour images; not exact data)
             texture.name = Path.GetFileName(path);
             texture.filterMode = ParseFilter(options?["filter"]?.ToString());
@@ -617,6 +623,38 @@ namespace Archon.Engine.Map
             texturesThisApply.Add(key);
 
             return texture;
+        }
+
+        /// <summary>The decoded image's red and green as an RG16 texture (mips built, CPU copy released); the
+        /// RGBA32 one is destroyed.</summary>
+        private static Texture2D ToRG(Texture2D rgba, bool mipmaps, bool linear)
+        {
+            int w = rgba.width, h = rgba.height;
+            var rg = new Texture2D(w, h, TextureFormat.RG16, mipmaps, linear);
+            if (rgba.format == TextureFormat.RGBA32)
+                new CopyRG { Src = rgba.GetPixelData<Color32>(0), Dst = rg.GetPixelData<byte>(0) }.Schedule(w * h, 4096).Complete();
+            else
+            {
+                // LoadImage keeps some images in another layout (a JPG decodes to RGB24): read them as Color32
+                using var src = new Unity.Collections.NativeArray<Color32>(rgba.GetPixels32(), Unity.Collections.Allocator.TempJob);
+                new CopyRG { Src = src, Dst = rg.GetPixelData<byte>(0) }.Schedule(w * h, 4096).Complete();
+            }
+            rg.Apply(mipmaps, true);
+            Object.Destroy(rgba);
+            return rg;
+        }
+
+        [Unity.Burst.BurstCompile]
+        private struct CopyRG : Unity.Jobs.IJobParallelFor
+        {
+            [Unity.Collections.ReadOnly] public Unity.Collections.NativeArray<Color32> Src;
+            [Unity.Collections.NativeDisableParallelForRestriction] public Unity.Collections.NativeArray<byte> Dst;
+
+            public void Execute(int i)
+            {
+                Dst[2 * i] = Src[i].r;
+                Dst[2 * i + 1] = Src[i].g;
+            }
         }
 
         private static FilterMode ParseFilter(string s)
