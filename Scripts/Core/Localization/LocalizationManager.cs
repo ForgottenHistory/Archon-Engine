@@ -27,6 +27,10 @@ namespace Core.Localization
         // Simple cache for frequently accessed strings (managed, for UI layer)
         private static Dictionary<string, string> _cache = new Dictionary<string, string>(1000);
 
+        // Runtime overrides (dynamic names: a country renamed in play); checked before the loaded files
+        private static readonly Dictionary<string, string> _overrides = new Dictionary<string, string>();
+        private static readonly object _overrideLock = new object();
+
         // State
         private static bool _isInitialized;
         private static string _loadedPath;
@@ -130,6 +134,9 @@ namespace Core.Localization
             if (string.IsNullOrEmpty(key))
                 return string.Empty;
 
+            if (TryGetOverride(key, out string overridden))
+                return overridden;
+
             // Check cache first
             if (_cache.TryGetValue(key, out string cached))
                 return cached;
@@ -198,6 +205,8 @@ namespace Core.Localization
         /// </summary>
         public static bool HasKey(string key)
         {
+            if (TryGetOverride(key, out _))
+                return true;
             if (!_isInitialized || !_multiLangResult.IsSuccess || string.IsNullOrEmpty(key))
                 return false;
 
@@ -247,6 +256,37 @@ namespace Core.Localization
         }
 
         /// <summary>
+        /// Sets a runtime value for a key, over the loaded files in every language (dynamic names: a country renamed
+        /// in play). Safe from any thread. Not saved: the caller restores it after loading.
+        /// </summary>
+        public static void SetOverride(string key, string value)
+        {
+            if (string.IsNullOrEmpty(key)) return;
+            lock (_overrideLock)
+            {
+                if (string.IsNullOrEmpty(value)) _overrides.Remove(key);
+                else _overrides[key] = value;
+            }
+        }
+
+        /// <summary>Removes a runtime value: the key reads from the loaded files again.</summary>
+        public static void ClearOverride(string key)
+        {
+            if (string.IsNullOrEmpty(key)) return;
+            lock (_overrideLock) _overrides.Remove(key);
+        }
+
+        static bool TryGetOverride(string key, out string value)
+        {
+            lock (_overrideLock)
+            {
+                if (_overrides.Count > 0 && _overrides.TryGetValue(key, out value)) return true;
+            }
+            value = null;
+            return false;
+        }
+
+        /// <summary>
         /// Clear the string cache (call after dynamic content changes)
         /// </summary>
         public static void ClearCache()
@@ -259,6 +299,7 @@ namespace Core.Localization
         /// </summary>
         public static void Shutdown()
         {
+            lock (_overrideLock) _overrides.Clear();
             if (!_isInitialized)
                 return;
 
