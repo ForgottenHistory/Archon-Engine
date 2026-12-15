@@ -356,7 +356,7 @@ namespace Core.Systems
 
         /// <summary>
         /// Process time progression using deterministic fixed-point math
-        /// Capped to MAX_TICKS_PER_FRAME to prevent death spiral at high speeds
+        /// Inline: capped to MAX_TICKS_PER_FRAME to prevent a death spiral at high speeds. A window: until it closes.
         /// </summary>
         private void ProcessTimeTicks(float realDeltaTime, bool window)
         {
@@ -366,10 +366,11 @@ namespace Core.Systems
 
             accumulator += gameTimeDelta;
 
-            // Process full hours (capped to prevent death spiral)
-            // Leftover accumulator carries to next frame - time deferred, not lost
-            int ticksProcessed = 0;
-            while (accumulator >= FixedPoint64.One && ticksProcessed < MAX_TICKS_PER_FRAME)
+            // Process full hours. Inline (on the main thread) at most MAX_TICKS_PER_FRAME a frame, so a slow hour can't
+            // spiral; a window (Window/Free modes) runs what is due until the main thread closes it, so the clock follows
+            // the cost of an hour, not the frame rate. Leftover accumulator carries to the next frame.
+            int ticksProcessed = 0, cap = window ? int.MaxValue : MAX_TICKS_PER_FRAME;
+            while (accumulator >= FixedPoint64.One && ticksProcessed < cap)
             {
                 accumulator -= FixedPoint64.One;
                 AdvanceHour();
