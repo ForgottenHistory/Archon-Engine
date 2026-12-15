@@ -371,16 +371,18 @@ namespace Engine
                     return false;
                 });
             });
-            Register("hover", "hover [FX FY | off]: the tooltip layer's pointer at a screen fraction (0 0 = bottom left) instead of the mouse, for a screenshot of a tooltip; off gives it back", r =>
+            Register("hover", "hover [FX FY | off]: the pointer at a screen fraction (0 0 = bottom left) instead of the mouse, for a screenshot of a tooltip: the tooltip layer's pointer, and a pointer move to the UI element there (links in its text, such as terms, open their own tooltip); off gives it back", r =>
             {
                 var a = r.Args.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                 if (a.Length == 0) { r.Reply(Utils.TooltipLayer.PointerOverride is Vector2 p ? $"pointer at {p.x / Screen.width:0.###} {p.y / Screen.height:0.###}" : "the mouse"); return; }
-                if (a[0] == "off") { Utils.TooltipLayer.PointerOverride = null; r.Reply("the mouse"); return; }
+                if (a[0] == "off") { Utils.TooltipLayer.PointerOverride = null; DebugBridgeUiCommands.MovePointer(null); r.Reply("the mouse"); return; }
                 if (a.Length < 2 || !float.TryParse(a[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float fx)
                     || !float.TryParse(a[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float fy))
                 { r.Fail("hover FX FY | off"); return; }
-                Utils.TooltipLayer.PointerOverride = new Vector2(fx * Screen.width, fy * Screen.height);
-                r.Reply($"pointer at {fx} {fy}");
+                var at = new Vector2(fx * Screen.width, fy * Screen.height);
+                Utils.TooltipLayer.PointerOverride = at;
+                string over = DebugBridgeUiCommands.MovePointer(at);
+                r.Reply(over != null ? $"pointer at {fx} {fy}, over {over}" : $"pointer at {fx} {fy}");
             });
             DebugBridgeMapCommands.Register();
             DebugBridgeUiCommands.Register();

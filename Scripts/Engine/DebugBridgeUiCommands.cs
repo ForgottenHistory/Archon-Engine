@@ -12,6 +12,8 @@ namespace Engine
     ///                           pointer down and up sent through its panel, so ClickEvent, buttons, toggles and
     ///                           pointer callbacks run as for the mouse; answers with what was hit
     ///   pick FX FY            - what is there (element, its name and classes, its document), without clicking
+    /// and, for the bridge's hover, <see cref="MovePointer"/>: a pointer move sent to the element there, so what reacts
+    /// to the pointer itself (link tags in text: a term's own tooltip, PointerOverLinkTagEvent) does as for the mouse.
     /// The topmost document wins (highest sorting order whose panel picks an element there). Elements with picking mode
     /// Ignore are passed through, as the mouse would. Map clicks are not UI: the game's own commands do those.
     /// </summary>
@@ -27,6 +29,24 @@ namespace Engine
             DebugBridge.Register("pick",
                 "pick FX FY: the UI element at a screen fraction (0 0 = bottom left), without clicking",
                 r => Click(r, false));
+        }
+
+        static VisualElement hovered;
+
+        /// <summary>Moves the UI pointer to a screen position (y up): a pointer move sent to the element there, and one
+        /// at the same place to the element it was over before, so that one sees the pointer leave its links (UI
+        /// Toolkit makes no leave events from an IMGUI event); null takes it away. Answers with what is there, or null.</summary>
+        internal static string MovePointer(Vector2? screen)
+        {
+            VisualElement target = null;
+            Vector2 pos = default;
+            if (screen is Vector2 sp && Pick(sp, out target, out _, out _, out pos)) { }
+            if (hovered != null && hovered != target && hovered.panel != null)
+                Send(hovered, EventType.MouseMove, target != null ? pos : new Vector2(-10000f, -10000f), 0);
+            hovered = target;
+            if (target == null) return null;
+            Send(target, EventType.MouseMove, pos, 0);
+            return Describe(target);
         }
 
         static void Click(DebugBridge.Request r, bool click)
@@ -87,7 +107,9 @@ namespace Engine
         static void Send(VisualElement target, EventType type, Vector2 panelPos, int button)
         {
             var imgui = new Event { type = type, mousePosition = panelPos, button = button, clickCount = 1 };
-            if (type == EventType.MouseDown)
+            if (type == EventType.MouseMove)
+                using (var e = PointerMoveEvent.GetPooled(imgui)) target.SendEvent(e);
+            else if (type == EventType.MouseDown)
                 using (var e = PointerDownEvent.GetPooled(imgui)) target.SendEvent(e);
             else
                 using (var e = PointerUpEvent.GetPooled(imgui)) target.SendEvent(e);
