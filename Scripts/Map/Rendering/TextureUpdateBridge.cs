@@ -100,9 +100,11 @@ namespace Map.Rendering
         }
 
         /// <summary>
-        /// Process all pending province updates in a batch.
-        /// Uses CommandBuffer + ExecuteCommandBufferAsync to avoid blocking the main thread
-        /// on GPU compute shader dispatches (eliminates Semaphore.WaitForSignal stalls).
+        /// Process all pending province updates in a batch: the owner texture for the changed provinces, then their
+        /// borders. Work goes through command buffers on the graphics queue, in order: the owner texture is written
+        /// before anything that reads it runs (the indexed border pass, and border renderers that regenerate the
+        /// border distance field at once, which map mode shaders use for colour along country borders).
+        /// No CPU texture is applied here (Texture2D.Apply forces a GPU sync).
         /// </summary>
         private void ProcessPendingUpdates()
         {
@@ -110,35 +112,28 @@ namespace Map.Rendering
 
             var startTime = Time.realtimeSinceStartup;
 
-            // Convert to array for MapTexturePopulator
             var changedProvinces = new ushort[pendingProvinceUpdates.Count];
             pendingProvinceUpdates.CopyTo(changedProvinces);
 
-            // Note: UpdateSimulationData is a no-op (owner texture handled by compute shader below).
-            // ApplyTextureChanges is NOT called here — no CPU-side textures change during runtime
-            // province updates. The owner texture is a RenderTexture updated by GPU compute shader.
-            // Calling Texture2D.Apply() on unchanged textures forces a GPU pipeline sync (Semaphore stall).
-
-            // Build a command buffer for all GPU compute work — non-blocking
             var cmd = new CommandBuffer { name = "ProvinceTextureUpdate" };
-            cmd.SetExecutionFlags(CommandBufferExecutionFlags.AsyncCompute);
 
-            // Update owner texture incrementally (only changed provinces)
+            // Owner texture, incrementally (only changed provinces); submitted now, so that whatever reads it
+            // after (borders, the distance field) sees the new owners
             if (ownerTextureDispatcher != null && gameState?.ProvinceQueries != null)
             {
                 using (OwnerMarker.Auto())
                     ownerTextureDispatcher.UpdateOwnerTexture(gameState.ProvinceQueries, changedProvinces, cmd);
+                Graphics.ExecuteCommandBuffer(cmd);
+                cmd.Clear();
             }
 
-            // Update borders incrementally (only pixels of changed provinces + neighbors)
+            // Borders, incrementally (only pixels of changed provinces + neighbors)
             if (borderDispatcher != null)
             {
                 using (BordersMarker.Auto())
                     borderDispatcher.DetectBordersIndexed(changedProvinces, cmd);
+                Graphics.ExecuteCommandBuffer(cmd);
             }
-
-            // Submit to GPU async compute queue — main thread does NOT wait for completion
-            Graphics.ExecuteCommandBufferAsync(cmd, ComputeQueueType.Default);
             cmd.Release();
 
             // Clear the batch

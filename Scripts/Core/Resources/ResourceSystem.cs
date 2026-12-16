@@ -226,6 +226,40 @@ namespace Core.Resources
         }
 
         /// <summary>
+        /// Remove resource whatever the balance (no sufficiency check), down to the resource's minimum value.
+        /// Opt-in debt: with a negative minValue the balance may fall below zero (a treasury in arrears); with the
+        /// default minimum of 0 it takes at most what is there. Returns the amount actually removed.
+        /// </summary>
+        public FixedPoint64 DebitResource(ushort countryId, ushort resourceId, FixedPoint64 amount)
+        {
+            if (!ValidateOperation(countryId, resourceId, out FixedPoint64[] storage))
+            {
+                return FixedPoint64.Zero;
+            }
+
+            if (amount.IsNegative)
+            {
+                ArchonLogger.LogWarning($"ResourceSystem: Attempted to debit negative amount ({amount}), use AddResource instead", "core_simulation");
+                return FixedPoint64.Zero;
+            }
+
+            FixedPoint64 oldAmount = storage[countryId];
+            FixedPoint64 newAmount = oldAmount - amount;
+
+            FixedPoint64 minValue = resourceDefinitions[resourceId].GetMinValueFixed();
+            if (newAmount < minValue)
+            {
+                newAmount = oldAmount < minValue ? oldAmount : minValue;    // never raises a balance already under the minimum
+            }
+
+            storage[countryId] = newAmount;
+
+            EmitResourceChanged(countryId, resourceId, oldAmount, newAmount);
+
+            return oldAmount - newAmount;
+        }
+
+        /// <summary>
         /// Set resource to exact amount (for dev commands/testing).
         /// Clamped to min/max values.
         /// </summary>

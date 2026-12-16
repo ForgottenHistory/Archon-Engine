@@ -99,9 +99,10 @@ namespace Core.Data
         public bool IsOwned => ownerID != 0;
 
         /// <summary>
-        /// Check if province is controlled by someone different than owner (occupied)
+        /// Check if province is controlled by someone different than owner (occupied). Controller 0 means the owner
+        /// controls it (as ProvinceDataManager treats it).
         /// </summary>
-        public bool IsOccupied => controllerID != ownerID && ownerID != 0;
+        public bool IsOccupied => controllerID != 0 && controllerID != ownerID && ownerID != 0;
 
         /// <summary>
         /// Check if province is ocean/water (terrain type 0)

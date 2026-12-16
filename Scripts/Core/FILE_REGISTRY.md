@@ -114,7 +114,7 @@
 ---
 
 ## Resources/
-- **Core.Resources.ResourceSystem** - Multi-resource treasury management with FixedPoint64
+- **Core.Resources.ResourceSystem** - Multi-resource treasury management with FixedPoint64 (DebitResource: removal without a sufficiency check, down to the definition's minValue: a negative minimum opts into debt)
 - **Core.Resources.ResourceDefinition** - Resource definition from JSON5
 
 ---

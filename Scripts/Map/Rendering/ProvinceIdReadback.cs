@@ -17,17 +17,24 @@ namespace Map.Rendering
 
             var previous = RenderTexture.active;
             RenderTexture.active = source;
-            var temp = new Texture2D(width, height, TextureFormat.ARGB32, false);
-            temp.ReadPixels(new Rect(0, 0, width, height), 0, 0);
-            temp.Apply();
+            // RGBA32 (the ID texture's own layout): the raw bytes read as r, g, b, a in GetPixels32's pixel order,
+            // without the managed Color32 copy of the whole map (4 bytes a pixel of garbage)
+            var temp = new Texture2D(width, height, TextureFormat.RGBA32, false);
+            temp.ReadPixels(new Rect(0, 0, width, height), 0, 0);     // into the CPU copy: no Apply, nothing goes back up
             RenderTexture.active = previous;
 
-            Color32[] pixels = temp.GetPixels32();
+            var raw = temp.GetRawTextureData<uint>();
+            int count = width * height;
+            if (raw.Length < count) { Object.Destroy(temp); return null; }
+            var ids = new ushort[count];
+            unsafe
+            {
+                uint* src = (uint*)Unity.Collections.LowLevel.Unsafe.NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(raw);
+                fixed (ushort* dst = ids)
+                    for (int i = 0; i < count; i++)
+                        dst[i] = (ushort)(src[i] & 0xFFFF);     // r + (g << 8), as ProvinceIDEncoder.UnpackProvinceID
+            }
             Object.Destroy(temp);
-
-            var ids = new ushort[pixels.Length];
-            for (int i = 0; i < pixels.Length; i++)
-                ids[i] = Province.ProvinceIDEncoder.UnpackProvinceID(pixels[i]);
             return ids;
         }
     }

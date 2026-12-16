@@ -35,6 +35,9 @@ namespace Core.Resources
         /// <summary>Remove resource from a country (returns false if insufficient)</summary>
         bool RemoveResource(ushort countryId, ushort resourceId, FixedPoint64 amount);
 
+        /// <summary>Remove resource whatever the balance, down to its minimum (a negative minimum allows debt); returns what was removed</summary>
+        FixedPoint64 DebitResource(ushort countryId, ushort resourceId, FixedPoint64 amount);
+
         /// <summary>Set resource to exact amount (clamped to valid range)</summary>
         void SetResource(ushort countryId, ushort resourceId, FixedPoint64 amount);
 

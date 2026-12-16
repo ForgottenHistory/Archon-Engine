@@ -452,16 +452,21 @@ namespace Core.Systems
         {
             month++;
 
+            // Roll the year over first, so the monthly tick never sees a month past the year's last
+            bool newYear = month > calendar.MonthsPerYear;
+            if (newYear)
+            {
+                month = 1;
+                year++;
+            }
+
             // Emit monthly event
             OnMonthlyTick?.Invoke(month);
             eventBus?.Emit(new MonthlyTickEvent { GameTime = GetCurrentGameTime(), Tick = currentTick });
 
-            if (month > calendar.MonthsPerYear)
+            // Emit yearly event (after the month, as before)
+            if (newYear)
             {
-                month = 1;
-                year++;
-
-                // Emit yearly event
                 OnYearlyTick?.Invoke(year);
                 eventBus?.Emit(new YearlyTickEvent { GameTime = GetCurrentGameTime(), Tick = currentTick });
             }
