@@ -7,9 +7,9 @@ namespace Map.Utils
     /// <summary>
     /// Utility for converting province IDs to world positions.
     ///
-    /// Centers come from a one-time CPU readback of the province ID texture (one pass over the
-    /// map computes every province's center of mass and pixel count). A center that falls outside
-    /// its province (concave/C-shaped provinces) moves to the province's nearest pixel.
+    /// Centers come from ProvinceCentroids: every province's center of mass and pixel count, worked
+    /// out once per map on the GPU during map loading and shared by every lookup. A center that
+    /// falls outside its province (concave/C-shaped provinces) moves to the province's nearest pixel.
     /// ProvinceMapping no longer holds per-province pixel lists (map loading stopped filling them
     /// for speed), so the pixel-list path is only a fallback when no texture manager is given.
     /// </summary>
@@ -158,82 +158,14 @@ namespace Map.Utils
 
         private void EnsureCentersBuilt()
         {
-            if (centersBuilt)
+            if (centersBuilt && pixelCenters != null)
                 return;
             centersBuilt = true;
             if (textureManager == null)
                 return;
-
-            float start = Time.realtimeSinceStartup;
-            ushort[] ids = ProvinceIdReadback.Read(textureManager);
-            if (ids == null || ids.Length < textureWidth * textureHeight)
-            {
-                ArchonLogger.LogWarning("ProvinceCenterLookup: province ID readback failed, no centers", "map_interaction");
-                return;
-            }
-
-            int maxId = 0;
-            for (int i = 0; i < ids.Length; i++)
-                if (ids[i] > maxId) maxId = ids[i];
-
-            var sumX = new long[maxId + 1];
-            var sumY = new long[maxId + 1];
-            var counts = new int[maxId + 1];
-            for (int y = 0, i = 0; y < textureHeight; y++)
-            {
-                for (int x = 0; x < textureWidth; x++, i++)
-                {
-                    int id = ids[i];
-                    sumX[id] += x;
-                    sumY[id] += y;
-                    counts[id]++;
-                }
-            }
-
-            var centers = new Vector2[maxId + 1];
-            var nearestDist = new float[maxId + 1];
-            bool anyOutside = false;
-            for (int id = 1; id <= maxId; id++)
-            {
-                if (counts[id] == 0) continue;
-                var c = new Vector2((float)sumX[id] / counts[id] + 0.5f, (float)sumY[id] / counts[id] + 0.5f);
-                centers[id] = c;
-                int px = Mathf.Clamp((int)c.x, 0, textureWidth - 1);
-                int py = Mathf.Clamp((int)c.y, 0, textureHeight - 1);
-                if (ids[py * textureWidth + px] != id)
-                {
-                    nearestDist[id] = float.MaxValue; // center of mass is outside the province
-                    anyOutside = true;
-                }
-            }
-
-            // Second pass only for provinces whose center of mass is outside them
-            if (anyOutside)
-            {
-                var nearest = new Vector2[maxId + 1];
-                for (int y = 0, i = 0; y < textureHeight; y++)
-                {
-                    for (int x = 0; x < textureWidth; x++, i++)
-                    {
-                        int id = ids[i];
-                        if (nearestDist[id] == 0f) continue;
-                        float dx = x + 0.5f - centers[id].x, dy = y + 0.5f - centers[id].y;
-                        float d = dx * dx + dy * dy;
-                        if (d < nearestDist[id])
-                        {
-                            nearestDist[id] = d;
-                            nearest[id] = new Vector2(x + 0.5f, y + 0.5f);
-                        }
-                    }
-                }
-                for (int id = 1; id <= maxId; id++)
-                    if (nearestDist[id] > 0f && nearestDist[id] < float.MaxValue)
-                        centers[id] = nearest[id];
-            }
-
-            pixelCenters = centers;
-            pixelCounts = counts;
-            ArchonLogger.Log($"ProvinceCenterLookup: computed centers for provinces up to {maxId} in {(Time.realtimeSinceStartup - start) * 1000f:F0} ms", "map_interaction");
+            // shared by every lookup, built once per map during loading (ProvinceCentroids)
+            if (!ProvinceCentroids.Get(textureManager, out pixelCenters, out pixelCounts))
+                ArchonLogger.LogWarning("ProvinceCenterLookup: no province centres", "map_interaction");
         }
 
         /// <summary>

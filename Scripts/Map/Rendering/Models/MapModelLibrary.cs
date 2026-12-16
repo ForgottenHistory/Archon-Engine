@@ -133,6 +133,10 @@ namespace Map.Rendering.Models
 
         public MapModelEntity Entity(string name) => name != null && entities.TryGetValue(name, out var e) ? e : null;
 
+        /// <summary>Every entity, for a caller that loads the models ahead of use (Model once each, spread over frames,
+        /// so the first figures shown don't stall the frame that shows them).</summary>
+        public IEnumerable<MapModelEntity> Entities => entities.Values;
+
         /// <summary>The entity's model, loaded on first use; null when it can't be loaded (logged once).</summary>
         public MapModel Model(MapModelEntity e)
         {

@@ -1,0 +1,85 @@
+// Province Centroids Compute Shader
+// Every province's centre of mass and pixel count in one pass over the province ID texture, without reading
+// the texture back to the CPU (ProvinceCentroids.cs reads back only the per-province results).
+//
+// Pass 1 (Accumulate): per pixel, atomically add 1 to its province's count and x, y to its 64-bit coordinate
+//   sums (two uints each: low word, then a carry into the high word).
+// Pass 2 (Nearest): per pixel, its squared distance to its province's centre of mass (in quarter pixels),
+//   atomically the smallest per province. A centre inside its province has a pixel within half a pixel.
+// Pass 3 (NearestIndex): the pixels at that smallest distance write their index; the smallest index wins,
+//   so the result is the same on every run.
+//
+// Coordinates: raw texture memory, (0,0) = top-left, no Y-flip (unity-compute-shader-coordination.md); the
+// same row order as ProvinceIdReadback.
+
+#pragma kernel Accumulate
+#pragma kernel Nearest
+#pragma kernel NearestIndex
+
+Texture2D<float4> ProvinceIDTexture;
+
+// Per province id, 5 uints: count, x low, x high, y low, y high
+RWStructuredBuffer<uint> Sums;
+
+// Per province id: centre of mass in pixels (pixel centres at +0.5)
+StructuredBuffer<float2> Centres;
+
+// Per province id: smallest squared distance (quarter pixels) and the smallest pixel index at it
+RWStructuredBuffer<uint> Best;
+RWStructuredBuffer<uint> BestIndex;
+
+uint MapWidth;
+uint MapHeight;
+
+uint ProvinceAt(uint2 p)
+{
+    float4 c = ProvinceIDTexture[p];
+    uint r = (uint)(c.r * 255.0 + 0.5);
+    uint g = (uint)(c.g * 255.0 + 0.5);
+    return (g << 8) | r;
+}
+
+void Add64(uint at, uint value)
+{
+    uint before;
+    InterlockedAdd(Sums[at], value, before);
+    if (before + value < before)            // the low word wrapped: carry one into the high word
+        InterlockedAdd(Sums[at + 1], 1);
+}
+
+uint QuarterDistance(uint2 p, uint id)
+{
+    float2 d = float2(p.x + 0.5, p.y + 0.5) - Centres[id];
+    return (uint)min(dot(d, d) * 4.0, 4000000000.0);
+}
+
+[numthreads(8, 8, 1)]
+void Accumulate(uint3 t : SV_DispatchThreadID)
+{
+    if (t.x >= MapWidth || t.y >= MapHeight) return;
+    uint id = ProvinceAt(t.xy);
+    if (id == 0) return;
+    uint at = id * 5;
+    InterlockedAdd(Sums[at], 1);
+    Add64(at + 1, t.x);
+    Add64(at + 3, t.y);
+}
+
+[numthreads(8, 8, 1)]
+void Nearest(uint3 t : SV_DispatchThreadID)
+{
+    if (t.x >= MapWidth || t.y >= MapHeight) return;
+    uint id = ProvinceAt(t.xy);
+    if (id == 0) return;
+    InterlockedMin(Best[id], QuarterDistance(t.xy, id));
+}
+
+[numthreads(8, 8, 1)]
+void NearestIndex(uint3 t : SV_DispatchThreadID)
+{
+    if (t.x >= MapWidth || t.y >= MapHeight) return;
+    uint id = ProvinceAt(t.xy);
+    if (id == 0) return;
+    if (QuarterDistance(t.xy, id) == Best[id])
+        InterlockedMin(BestIndex[id], t.y * MapWidth + t.x);
+}

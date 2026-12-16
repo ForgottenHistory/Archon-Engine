@@ -187,6 +187,10 @@ namespace Map.Core
                 }
             }
 
+            // Province centres, shared by everything placed on the map (worked out now, not on first use in play)
+            ReportProgress(98f, "Finding province centres...");
+            Map.Utils.ProvinceCentroids.Build(textureManager);
+
             // Complete
             IsInitialized = true;
             ReportProgress(100f, "Map ready");

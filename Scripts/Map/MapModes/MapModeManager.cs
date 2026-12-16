@@ -550,7 +550,8 @@ namespace Map.MapModes
             // Calculate row offset for this mode
             int rowOffset = paletteIndex * rowsPerMode;
 
-            // Update each province color in the palette
+            // Write each province color straight into the palette's memory (RGBA32: one Color32 a texel), one upload
+            var texels = provincePaletteTexture.GetPixelData<Color32>(0);
             foreach (var kvp in provinceColors)
             {
                 int provinceID = kvp.Key;
@@ -559,10 +560,10 @@ namespace Map.MapModes
                 int col = provinceID % PALETTE_WIDTH;
                 int row = (provinceID / PALETTE_WIDTH) + rowOffset;
 
-                provincePaletteTexture.SetPixel(col, row, kvp.Value);
+                texels[row * PALETTE_WIDTH + col] = kvp.Value;
             }
 
-            provincePaletteTexture.Apply();
+            provincePaletteTexture.Apply(false);
 
             if (logTextureUpdates)
             {
