@@ -439,6 +439,17 @@ namespace Core.Units
         /// Final province of a unit's current march (the last waypoint, else the current hop's destination);
         /// 0 when it isn't moving. No allocation, unlike GetFullPath: for per-tick queries over many units.
         /// </summary>
+        /// <summary>The last waypoint still queued for the unit (0: none), whether or not a leg is under way: inside an
+        /// Arrived handler the next leg has not started yet, so GetFinalDestination says 0 while this names the goal.</summary>
+        public ushort GetQueuedDestination(ushort unitID)
+        {
+            ushort last = 0;
+            if (unitPaths.TryGetValue(unitID, out var pathQueue))
+                foreach (ushort waypoint in pathQueue)
+                    last = waypoint;
+            return last;
+        }
+
         public ushort GetFinalDestination(ushort unitID)
         {
             if (!movingUnits.TryGetValue(unitID, out var movementState))
