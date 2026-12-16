@@ -588,6 +588,9 @@ namespace Utils
             label.style.flexShrink = 1;
             label.style.minWidth = 0;
             label.style.whiteSpace = WhiteSpace.Normal;
+            // a run that shrinks beside an icon is measured one line tall at its full width; once laid out, measure it
+            // at the width it got and grow it to fit, so its wrapped lines push the next row down instead of over it
+            label.RegisterCallback<GeometryChangedEvent>(_ => FitWrapped(label));
             if (run.IndexOf("<link=", StringComparison.Ordinal) >= 0)
             {
                 // a term: hovered in a locked box, it opens its own tooltip (Nested)
@@ -602,6 +605,17 @@ namespace Utils
                 label.RegisterCallback<PointerLeaveEvent>(_ => l.HoverLink = null);
             }
             row.Add(label);
+        }
+
+        static void FitWrapped(Label label)
+        {
+            float width = label.contentRect.width;
+            if (width <= 0f || string.IsNullOrEmpty(label.text)) return;
+            float need = label.MeasureTextSize(label.text, width, VisualElement.MeasureMode.Exactly,
+                                               0f, VisualElement.MeasureMode.Undefined).y;
+            if (need <= label.contentRect.height + 0.5f) return;
+            var s = label.resolvedStyle;
+            label.style.minHeight = need + s.paddingTop + s.paddingBottom + s.borderTopWidth + s.borderBottomWidth;
         }
 
         static void Track(string run, List<string> open)
