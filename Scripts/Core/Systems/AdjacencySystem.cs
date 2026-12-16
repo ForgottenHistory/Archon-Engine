@@ -326,6 +326,37 @@ namespace Core.Systems
         }
 
         /// <summary>
+        /// The province's neighbors as a view over the compact graph (GetCompactGraph): no allocation, nothing to
+        /// dispose, same order as GetNeighbors. foreach over it, or index it with Count.
+        /// </summary>
+        public NeighborSpan Neighbors(ushort provinceId)
+        {
+            GetCompactGraph(out int[] off, out ushort[] nb);
+            return provinceId + 1 < off.Length ? new NeighborSpan(nb, off[provinceId], off[provinceId + 1]) : default;
+        }
+
+        /// <summary>A province's neighbors in the compact graph (AdjacencySystem.Neighbors): a read-only view.</summary>
+        public readonly struct NeighborSpan
+        {
+            readonly ushort[] all;
+            readonly int start, end;
+            public NeighborSpan(ushort[] all, int start, int end) { this.all = all; this.start = start; this.end = end; }
+            public int Count => all == null ? 0 : end - start;
+            public ushort this[int i] => all[start + i];
+            public Enumerator GetEnumerator() => new Enumerator(all, start, end);
+
+            public struct Enumerator
+            {
+                readonly ushort[] all;
+                readonly int end;
+                int at;
+                public Enumerator(ushort[] all, int start, int end) { this.all = all; this.end = all == null ? 0 : end; at = all == null ? 0 : start - 1; }
+                public bool MoveNext() => ++at < end;
+                public ushort Current => all[at];
+            }
+        }
+
+        /// <summary>
         /// Get neighbor count for a province
         /// </summary>
         public int GetNeighborCount(ushort provinceId)
