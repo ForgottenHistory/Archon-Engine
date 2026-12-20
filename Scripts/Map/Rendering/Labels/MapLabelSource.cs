@@ -26,6 +26,8 @@ namespace Map.Rendering.Labels
     /// MapLabelRenderer in region mode with the "regionLabels" style, while MapRegionLabels.Shown is on.
     /// Set on MapRendererRegistry.RegionLabelSource (null = no region labels). Regions don't change during
     /// a game: they are read once, when the map initializes. Called on the main thread.
+    /// Two tiers, each its own renderer and style: tier 0 ("regionLabels": small regions, appearing when zoomed in)
+    /// and tier 1 ("majorRegionLabels": wide areas such as seas or lands, shown zoomed out).
     /// </summary>
     public interface IMapRegionLabelSource
     {
@@ -34,6 +36,9 @@ namespace Map.Rendering.Labels
 
         /// <summary>Label text for a region (null/empty = no label).</summary>
         string GetRegionText(ushort region);
+
+        /// <summary>The region's tier: 0 = a small region (regionLabels style), 1 = a wide area (majorRegionLabels).</summary>
+        byte GetRegionTier(ushort region) => 0;
     }
 
     /// <summary>

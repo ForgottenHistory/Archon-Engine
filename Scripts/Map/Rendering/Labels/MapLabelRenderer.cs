@@ -26,7 +26,8 @@ namespace Map.Rendering.Labels
     /// Region mode (Regions, set before Initialize): the same for the GAME's regions
     /// (MapRendererRegistry.RegionLabelSource: states, areas) with the "regionLabels" style. Region labels are
     /// placed in the background at startup (ready before a tool first shows them), drawn only while
-    /// MapRegionLabels.Shown is on, and fade in when zoomed in.
+    /// MapRegionLabels.Shown is on, and fade in when zoomed in. RegionTier 1 labels the wide areas (seas, lands)
+    /// with the "majorRegionLabels" style instead, shown zoomed out.
     /// </summary>
     public class MapLabelRenderer : MonoBehaviour
     {
@@ -44,7 +45,7 @@ namespace Map.Rendering.Labels
         private static readonly int ShadowColorId = Shader.PropertyToID("_ShadowColor");
         private static readonly int ShadowParamsId = Shader.PropertyToID("_ShadowParams");
         private static readonly int ScreenParamsId = Shader.PropertyToID("_LabelScreen");
-        private static readonly int FadeId = Shader.PropertyToID("_LabelFade");
+        private static readonly int ShowId = Shader.PropertyToID("_LabelShow");
         private static readonly int HeightmapId = Shader.PropertyToID("_HeightmapTexture");
         private static readonly int HeightScaleId = Shader.PropertyToID("_HeightScale");
         private static readonly int MapWorldBoundsId = Shader.PropertyToID("_MapWorldBounds");
@@ -78,7 +79,12 @@ namespace Map.Rendering.Labels
         /// <summary>Region mode: label the GAME's regions instead of countries. Set before Initialize.</summary>
         public bool Regions { get; set; }
 
-        private MapLabelStyle Style => Regions ? MapLabelStyles.Region : MapLabelStyles.Current;
+        /// <summary>Region mode: which tier of regions this renderer labels (IMapRegionLabelSource.GetRegionTier;
+        /// 0 regionLabels, 1 majorRegionLabels). Set before Initialize.</summary>
+        public byte RegionTier { get; set; }
+
+        private MapLabelStyle Style => !Regions ? MapLabelStyles.Current
+            : RegionTier > 0 ? MapLabelStyles.MajorRegion : MapLabelStyles.Region;
 
         /// <summary>Read the province map and start placing labels. Returns false if the map isn't ready.</summary>
         public bool Initialize(MapTextureManager textures, Transform mapPlane, GameState state)
@@ -150,7 +156,11 @@ namespace Map.Rendering.Labels
             {
                 var regions = MapRendererRegistry.RegionLabelSource;
                 if (regions == null) return 0;
-                try { return regions.GetRegion(province); }
+                try
+                {
+                    ushort region = regions.GetRegion(province);
+                    return region != 0 && regions.GetRegionTier(region) == RegionTier ? region : (ushort)0;
+                }
                 catch { return 0; }
             }
             ushort owner = SafeOwner(province);
@@ -240,7 +250,7 @@ namespace Map.Rendering.Labels
             material.SetVector(ShadowParamsId, new Vector4(-style.ShadowOffset.x * em, style.ShadowOffset.y * em,
                 Mathf.Clamp01(style.ShadowSoftness), Mathf.Max(style.Sharpness, 0.05f)));
             material.SetVector(ScreenParamsId, new Vector4(Mathf.Max(style.MinScreenHeight, 0f), Mathf.Max(style.MaxScale, 1f), 0, 0));
-            material.SetVector(FadeId, new Vector4(style.Fade.x, style.Fade.y, style.FadeIn ? 1 : 0, 0));
+            material.SetVector(ShowId, new Vector4(Mathf.Max(style.Show.x, 0f), Mathf.Max(style.Show.y, 0f), 0, 0));
 
             placeAll = true; // text, font or placement settings may have changed
         }

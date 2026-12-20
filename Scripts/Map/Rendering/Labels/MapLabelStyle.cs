@@ -30,10 +30,9 @@ namespace Map.Rendering.Labels
         /// would need more fade out.</summary>
         public float MaxScale = 2.5f;
         public float RoomOverflow = 1.1f;
-        /// <summary>Zoom fade [visible below, hidden above] in screen px per map px (labels fade when zoomed in);
-        /// with FadeIn the other way round: [hidden below, visible above] (region labels appear when zoomed in).</summary>
-        public Vector2 Fade = new Vector2(1.5f, 2.5f);
-        public bool FadeIn;
+        /// <summary>The zoom range the labels show in, [from, to] in screen px per map px (small = zoomed out,
+        /// large = zoomed in); 0 = no limit on that side. Each edge fades softly, from 0.8 to 1.25 times it.</summary>
+        public Vector2 Show = new Vector2(0f, 2f);
 
         /// <summary>Letter spacing: only when the text is shorter than SpaceBelow * the span...</summary>
         public float SpaceBelow = 0.9f;
@@ -43,15 +42,19 @@ namespace Map.Rendering.Labels
         public LabelPlacementSettings Placement = new LabelPlacementSettings();
     }
 
-    /// <summary>Current label styles: country labels and region labels ("regionLabels" section). Version changes
+    /// <summary>Current label styles: country labels, region labels ("regionLabels" section) and major region
+    /// labels ("majorRegionLabels"). Version changes
     /// on every Set so renderers can rebuild.</summary>
     public static class MapLabelStyles
     {
         private static MapLabelStyle current = new MapLabelStyle();
         private static MapLabelStyle region = DefaultRegion();
+        private static MapLabelStyle majorRegion = DefaultMajorRegion();
 
         public static MapLabelStyle Current => current;
         public static MapLabelStyle Region => region;
+        /// <summary>Tier 1 regions (wide areas: seas, lands): "majorRegionLabels".</summary>
+        public static MapLabelStyle MajorRegion => majorRegion;
         public static int Version { get; private set; }
 
         public static void Set(MapLabelStyle style)
@@ -66,10 +69,24 @@ namespace Map.Rendering.Labels
             Version++;
         }
 
+        public static void SetMajorRegion(MapLabelStyle style)
+        {
+            majorRegion = style ?? DefaultMajorRegion();
+            Version++;
+        }
+
+        /// <summary>Major region defaults: shown zoomed out, fading where the small regions appear.</summary>
+        public static MapLabelStyle DefaultMajorRegion()
+        {
+            var s = new MapLabelStyle { Show = new Vector2(0f, 4f), MaxScale = 2f };
+            s.Placement.MaxHeight = 60f;
+            return s;
+        }
+
         /// <summary>Region defaults: appear when zoomed in, smaller than country names.</summary>
         public static MapLabelStyle DefaultRegion()
         {
-            var s = new MapLabelStyle { Fade = new Vector2(3f, 5f), FadeIn = true, MaxScale = 1.5f };
+            var s = new MapLabelStyle { Show = new Vector2(4f, 0f), MaxScale = 1.5f };
             s.Placement.MaxHeight = 24f;
             return s;
         }

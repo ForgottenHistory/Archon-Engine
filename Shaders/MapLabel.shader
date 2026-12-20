@@ -4,7 +4,7 @@ Shader "Archon/MapLabel"
     // uv1 = (label centre world x, z, font size in map px, world units per map px). Labels smaller
     // than _LabelScreen.x screen px are scaled up about their centre, at most uv2.x times (per label:
     // capped by the room it has, so long names in small countries don't spill over); labels that
-    // would need more fade out, and all labels fade out when zoomed in (_LabelFade).
+    // would need more fade out, and labels show only in their zoom range (_LabelShow).
     Properties
     {
         _MainTex ("SDF Atlas (alpha)", 2D) = "black" {}
@@ -12,7 +12,7 @@ Shader "Archon/MapLabel"
         _ShadowColor ("Shadow Color", Color) = (0.04, 0.04, 0.08, 0.75)
         _ShadowParams ("Shadow (uv offset xy, softness, sharpness)", Vector) = (-0.002, 0.002, 0.6, 1)
         _LabelScreen ("Screen (min height px, max scale)", Vector) = (11, 2.5, 0, 0)
-        _LabelFade ("Zoom Fade (screen px per map px: visible below x, hidden above y)", Vector) = (1.5, 2.5, 0, 0)
+        _LabelShow ("Shown between x and y screen px per map px (0 = no limit; edges fade 0.8x..1.25x)", Vector) = (0, 2, 0, 0)
         _HeightmapTexture ("Heightmap", 2D) = "gray" {}
         _HeightScale ("Height Scale", Float) = 10.0
     }
@@ -54,7 +54,7 @@ Shader "Archon/MapLabel"
                 float4 _ShadowColor;
                 float4 _ShadowParams;
                 float4 _LabelScreen;
-                float4 _LabelFade;
+                float4 _LabelShow;
                 float _HeightScale;
                 float4 _MapWorldBounds;
             CBUFFER_END
@@ -110,11 +110,10 @@ Shader "Archon/MapLabel"
 
                 // Too small even when scaled up: fade out. Zoomed in past the fade range: fade out.
                 float sizeFade = 1.0 - smoothstep(cap, cap * 1.3, need);
-                // _LabelFade.z = 1: fade in when zoomed in instead (region labels)
-                float zoomFade = (_LabelFade.y > _LabelFade.x)
-                    ? 1.0 - smoothstep(_LabelFade.x, _LabelFade.y, screenPxPerMapPx)
-                    : 1.0;
-                if (_LabelFade.z > 0.5) zoomFade = 1.0 - zoomFade;
+                // Shown between _LabelShow.x (zoomed out side) and .y (zoomed in side), 0 = open; soft edges
+                float zoomFade = 1.0;
+                if (_LabelShow.x > 0) zoomFade *= smoothstep(_LabelShow.x * 0.8, _LabelShow.x * 1.25, screenPxPerMapPx);
+                if (_LabelShow.y > 0) zoomFade *= 1.0 - smoothstep(_LabelShow.y * 0.8, _LabelShow.y * 1.25, screenPxPerMapPx);
                 output.fade = sizeFade * zoomFade;
                 // Names dim a little at night (HOI4: 35%)
                 output.night = ArchonNightFactor(ArchonWorldToMapUV(center, _MapWorldBounds));

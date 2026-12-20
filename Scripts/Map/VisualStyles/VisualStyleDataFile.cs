@@ -54,12 +54,15 @@ namespace Archon.Engine.Map
     ///
     ///     labels: { font: "gfx/fonts/Oswald.ttf", color: [0.91, 0.9, 0.95], shadowColor: [0, 0, 0, 0.75],
     ///               shadowOffset: [0.04, 0.05], shadowSoftness: 0.6, sharpness: 1, uppercase: true,
-    ///               minScreenHeight: 11, maxScale: 2.5, roomOverflow: 1.1, fade: [1.5, 2.5], spaceBelow: 0.9, maxGap: 0.8,
+    ///               minScreenHeight: 11, maxScale: 2.5, roomOverflow: 1.1, show: [0, 2], spaceBelow: 0.9, maxGap: 0.8,
     ///               maxHeight: 88, fill: 0.75, clear: 0.55, levelPreference: 0.35, arcBonus: 1.1 }
     ///
+    /// show = [from, to]: the zoom range the labels show in, screen px per map px (small = zoomed out); 0 = no
+    /// limit on that side; each edge fades from 0.8 to 1.25 times it. (The older fade [a, b] + fadeIn still read.)
     /// Optional regionLabels section (region labels: MapRendererRegistry.RegionLabelSource, drawn while
-    /// MapRegionLabels.Shown). Same fields as labels, plus fadeIn; defaults: fade [3, 5] with fadeIn (appear
-    /// when zoomed in), maxScale 1.5, maxHeight 24.
+    /// MapRegionLabels.Shown): same fields; defaults show [4, 0] (appear when zoomed in), maxScale 1.5, maxHeight 24.
+    /// Optional majorRegionLabels section (regions of tier 1: IMapRegionLabelSource.GetRegionTier, wide areas such
+    /// as seas): same fields; defaults show [0, 4], maxScale 2, maxHeight 60.
     ///
     /// Optional atmosphere section (MapAtmosphereRenderer). All fields optional; zoom ranges are
     /// [full at or below, gone at or above] in screen px per map px, distances in map px:
@@ -140,6 +143,8 @@ namespace Archon.Engine.Map
             MapLabelStyles.Set(ParseLabels(root["labels"] as JObject, source));
             MapLabelStyles.SetRegion(root["regionLabels"] is JObject regionLabels
                 ? ParseLabels(regionLabels, source, MapLabelStyles.DefaultRegion()) : null);
+            MapLabelStyles.SetMajorRegion(root["majorRegionLabels"] is JObject majorLabels
+                ? ParseLabels(majorLabels, source, MapLabelStyles.DefaultMajorRegion()) : null);
             MapAtmosphereStyles.Set(ParseAtmosphere(root["atmosphere"] as JObject, source));
             MapDayNightStyles.Set(ParseDayNight(root["dayNight"] as JObject, source));
             MapCameraStyles.Set(ParseCamera(root["camera"] as JObject, source));
@@ -306,13 +311,17 @@ namespace Archon.Engine.Map
                 if (TryParseFloats(e["shadowOffset"], 2, 2, out var v)) style.ShadowOffset = new Vector2(v[0], v[1]);
                 else ArchonLogger.LogError($"{source}: labels.shadowOffset: expected [x, y]", Subsystem);
             }
-            if (e["fade"] != null)
+            if (e["show"] != null)
             {
-                if (TryParseFloats(e["fade"], 2, 2, out var v)) style.Fade = new Vector2(v[0], v[1]);
-                else ArchonLogger.LogError($"{source}: labels.fade: expected [visible below, hidden above]", Subsystem);
+                if (TryParseFloats(e["show"], 2, 2, out var v)) style.Show = new Vector2(v[0], v[1]);
+                else ArchonLogger.LogError($"{source}: labels.show: expected [from, to] (0 = no limit)", Subsystem);
             }
-
-            if (e["fadeIn"] != null) style.FadeIn = (bool)e["fadeIn"];
+            else if (e["fade"] != null && TryParseFloats(e["fade"], 2, 2, out var old))
+            {
+                // older form: fade [a, b] = hidden from about the middle of a..b on; with fadeIn: shown from there
+                float edge = Mathf.Sqrt(Mathf.Max(old[0], 0.01f) * Mathf.Max(old[1], 0.01f));
+                style.Show = e["fadeIn"] != null && (bool)e["fadeIn"] ? new Vector2(edge, 0f) : new Vector2(0f, edge);
+            }
             if (IsNumber(e["shadowSoftness"])) style.ShadowSoftness = (float)e["shadowSoftness"];
             if (IsNumber(e["sharpness"])) style.Sharpness = (float)e["sharpness"];
             if (IsNumber(e["minScreenHeight"])) style.MinScreenHeight = (float)e["minScreenHeight"];

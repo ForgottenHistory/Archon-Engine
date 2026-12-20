@@ -744,20 +744,26 @@ namespace Engine
             labelRenderer.Initialize(textureManager, mapMeshRenderer != null ? mapMeshRenderer.transform : null, GameState);
 
             // Region labels (states, areas) when the GAME supplies regions: a second renderer in region mode
+            // (tier 0) and a third for the wide areas (tier 1: seas, lands)
             if (Map.Rendering.MapRendererRegistry.RegionLabelSource != null)
             {
-                var found = mapGenerator.transform.Find("RegionLabels");
-                GameObject regionHost;
-                if (found != null) regionHost = found.gameObject;
-                else
+                for (byte tier = 0; tier <= 1; tier++)
                 {
-                    regionHost = new GameObject("RegionLabels");
-                    regionHost.transform.SetParent(mapGenerator.transform, false);
+                    string hostName = tier == 0 ? "RegionLabels" : "MajorRegionLabels";
+                    var found = mapGenerator.transform.Find(hostName);
+                    GameObject regionHost;
+                    if (found != null) regionHost = found.gameObject;
+                    else
+                    {
+                        regionHost = new GameObject(hostName);
+                        regionHost.transform.SetParent(mapGenerator.transform, false);
+                    }
+                    var regionLabels = regionHost.GetComponent<Map.Rendering.Labels.MapLabelRenderer>();
+                    if (regionLabels == null) regionLabels = regionHost.AddComponent<Map.Rendering.Labels.MapLabelRenderer>();
+                    regionLabels.Regions = true;
+                    regionLabels.RegionTier = tier;
+                    regionLabels.Initialize(textureManager, mapMeshRenderer != null ? mapMeshRenderer.transform : null, GameState);
                 }
-                var regionLabels = regionHost.GetComponent<Map.Rendering.Labels.MapLabelRenderer>();
-                if (regionLabels == null) regionLabels = regionHost.AddComponent<Map.Rendering.Labels.MapLabelRenderer>();
-                regionLabels.Regions = true;
-                regionLabels.Initialize(textureManager, mapMeshRenderer != null ? mapMeshRenderer.transform : null, GameState);
             }
 
             // Atmosphere: haze and clouds
