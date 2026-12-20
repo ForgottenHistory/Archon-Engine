@@ -20,6 +20,10 @@ namespace Map.Rendering.Labels
         public Vector2 ShadowOffset = new Vector2(0.04f, 0.05f);
         /// <summary>Shadow edge softness, fraction of the SDF spread (0 = hard, 1 = very soft).</summary>
         public float ShadowSoftness = 0.6f;
+        /// <summary>Casing: the shadow stays solid this far out from the glyph edge before it softens, fraction of the
+        /// SDF spread (0 = none: the shadow softens from the edge). With no offset, a tight halo that keeps names
+        /// off the ground, as on printed maps.</summary>
+        public float ShadowWidth = 0f;
         /// <summary>Glyph edge sharpness multiplier (higher = crisper, lower = smoother).</summary>
         public float Sharpness = 1f;
 

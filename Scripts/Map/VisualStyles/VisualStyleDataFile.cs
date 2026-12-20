@@ -53,10 +53,12 @@ namespace Archon.Engine.Map
     /// Optional labels section (MapLabelRenderer, country names). All fields optional:
     ///
     ///     labels: { font: "gfx/fonts/Oswald.ttf", color: [0.91, 0.9, 0.95], shadowColor: [0, 0, 0, 0.75],
-    ///               shadowOffset: [0.04, 0.05], shadowSoftness: 0.6, sharpness: 1, uppercase: true,
+    ///               shadowOffset: [0.04, 0.05], shadowSoftness: 0.6, shadowWidth: 0, sharpness: 1, uppercase: true,
     ///               minScreenHeight: 11, maxScale: 2.5, roomOverflow: 1.1, show: [0, 2], spaceBelow: 0.9, maxGap: 0.8,
     ///               maxHeight: 88, fill: 0.75, clear: 0.55, levelPreference: 0.35, arcBonus: 1.1 }
     ///
+    /// shadowWidth = a casing: the shadow stays solid that far from the letter's edge (fraction of the SDF spread)
+    /// before it softens; with no offset, a tight halo.
     /// show = [from, to]: the zoom range the labels show in, screen px per map px (small = zoomed out); 0 = no
     /// limit on that side; each edge fades from 0.8 to 1.25 times it. (The older fade [a, b] + fadeIn still read.)
     /// Optional regionLabels section (region labels: MapRendererRegistry.RegionLabelSource, drawn while
@@ -323,6 +325,7 @@ namespace Archon.Engine.Map
                 style.Show = e["fadeIn"] != null && (bool)e["fadeIn"] ? new Vector2(edge, 0f) : new Vector2(0f, edge);
             }
             if (IsNumber(e["shadowSoftness"])) style.ShadowSoftness = (float)e["shadowSoftness"];
+            if (IsNumber(e["shadowWidth"])) style.ShadowWidth = (float)e["shadowWidth"];
             if (IsNumber(e["sharpness"])) style.Sharpness = (float)e["sharpness"];
             if (IsNumber(e["minScreenHeight"])) style.MinScreenHeight = (float)e["minScreenHeight"];
             if (IsNumber(e["maxScale"])) style.MaxScale = (float)e["maxScale"];

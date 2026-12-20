@@ -4,13 +4,16 @@ Shader "Archon/MapLabel"
     // uv1 = (label centre world x, z, font size in map px, world units per map px). Labels smaller
     // than _LabelScreen.x screen px are scaled up about their centre, at most uv2.x times (per label:
     // capped by the room it has, so long names in small countries don't spill over); labels that
-    // would need more fade out, and labels show only in their zoom range (_LabelShow).
+    // would need more fade out, and labels show only in their zoom range (_LabelShow). Small letters are drawn
+    // from four samples a pixel,
+    // so thin strokes hold together when the atlas is much larger than the letter on screen.
     Properties
     {
         _MainTex ("SDF Atlas (alpha)", 2D) = "black" {}
         _FaceColor ("Face Color", Color) = (0.91, 0.9, 0.95, 1)
         _ShadowColor ("Shadow Color", Color) = (0.04, 0.04, 0.08, 0.75)
         _ShadowParams ("Shadow (uv offset xy, softness, sharpness)", Vector) = (-0.002, 0.002, 0.6, 1)
+        _ShadowWidth ("Shadow casing width (fraction of the SDF spread it stays solid)", Float) = 0
         _LabelScreen ("Screen (min height px, max scale)", Vector) = (11, 2.5, 0, 0)
         _LabelShow ("Shown between x and y screen px per map px (0 = no limit; edges fade 0.8x..1.25x)", Vector) = (0, 2, 0, 0)
         _HeightmapTexture ("Heightmap", 2D) = "gray" {}
@@ -53,6 +56,7 @@ Shader "Archon/MapLabel"
                 float4 _FaceColor;
                 float4 _ShadowColor;
                 float4 _ShadowParams;
+                float _ShadowWidth;
                 float4 _LabelScreen;
                 float4 _LabelShow;
                 float _HeightScale;
@@ -126,11 +130,21 @@ Shader "Archon/MapLabel"
 
                 float sdf = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv).a;
                 float aa = max(fwidth(sdf), 1e-4) * 0.75 / _ShadowParams.w;
-                float face = smoothstep(0.5 - aa, 0.5 + aa, sdf);
+
+                // The face from four samples within the pixel (rotated grid): a letter much smaller on screen than
+                // in the atlas skips texels with one sample, and its thin strokes break up
+                float2 dx = ddx(input.uv), dy = ddy(input.uv);
+                float ha = aa * 0.5;
+                float face = 0.25 * (
+                    smoothstep(0.5 - ha, 0.5 + ha, SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv + 0.125 * dx + 0.375 * dy).a) +
+                    smoothstep(0.5 - ha, 0.5 + ha, SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv - 0.375 * dx + 0.125 * dy).a) +
+                    smoothstep(0.5 - ha, 0.5 + ha, SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv + 0.375 * dx - 0.125 * dy).a) +
+                    smoothstep(0.5 - ha, 0.5 + ha, SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv - 0.125 * dx - 0.375 * dy).a));
 
                 float shadowSdf = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv + _ShadowParams.xy).a;
                 float soft = _ShadowParams.z * 0.45;
-                float shadow = smoothstep(0.5 - soft - aa, 0.5 + aa, shadowSdf) * _ShadowColor.a;
+                float solid = _ShadowWidth * 0.45;   // the casing: solid this far out, then the soft edge
+                float shadow = smoothstep(0.5 - solid - soft - aa, 0.5 - solid + aa, shadowSdf) * _ShadowColor.a;
 
                 // Face over shadow
                 float alpha = face * _FaceColor.a + shadow * (1.0 - face * _FaceColor.a);

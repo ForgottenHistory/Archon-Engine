@@ -44,6 +44,7 @@ namespace Map.Rendering.Labels
         private static readonly int FaceColorId = Shader.PropertyToID("_FaceColor");
         private static readonly int ShadowColorId = Shader.PropertyToID("_ShadowColor");
         private static readonly int ShadowParamsId = Shader.PropertyToID("_ShadowParams");
+        private static readonly int ShadowWidthId = Shader.PropertyToID("_ShadowWidth");
         private static readonly int ScreenParamsId = Shader.PropertyToID("_LabelScreen");
         private static readonly int ShowId = Shader.PropertyToID("_LabelShow");
         private static readonly int HeightmapId = Shader.PropertyToID("_HeightmapTexture");
@@ -249,6 +250,7 @@ namespace Map.Rendering.Labels
             // Shadow = glyph shifted by the offset: sample at uv - offset (atlas v points up, style y down)
             material.SetVector(ShadowParamsId, new Vector4(-style.ShadowOffset.x * em, style.ShadowOffset.y * em,
                 Mathf.Clamp01(style.ShadowSoftness), Mathf.Max(style.Sharpness, 0.05f)));
+            material.SetFloat(ShadowWidthId, Mathf.Clamp01(style.ShadowWidth));
             material.SetVector(ScreenParamsId, new Vector4(Mathf.Max(style.MinScreenHeight, 0f), Mathf.Max(style.MaxScale, 1f), 0, 0));
             material.SetVector(ShowId, new Vector4(Mathf.Max(style.Show.x, 0f), Mathf.Max(style.Show.y, 0f), 0, 0));
 
