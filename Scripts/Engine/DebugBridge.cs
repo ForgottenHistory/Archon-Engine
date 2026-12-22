@@ -54,14 +54,23 @@ namespace Engine
             }
 
             public bool Answered => Done.IsSet;
-            public void Reply(string text) { if (Done.IsSet) return; Ok = true; Text = text ?? ""; Done.Set(); }
-            public void Fail(string text) { if (Done.IsSet) return; Ok = false; Text = text ?? ""; Done.Set(); }
+            // answered on the main thread (handlers run there): plain text is made here, where the game's term and
+            // name tables may be read safely
+            public void Reply(string text) { if (Done.IsSet) return; Ok = true; Text = Shown(text); Done.Set(); }
+            public void Fail(string text) { if (Done.IsSet) return; Ok = false; Text = Shown(text); Done.Set(); }
+            static string Shown(string text) => RichText ? text ?? "" : Plain(text ?? "");
         }
 
         sealed class Entry { public string Help; public Action<Request> Handler; }
 
         // the game's explanations of a pause (AddPauseReason): advance and time name what stopped the clock
         static readonly List<Func<string>> pauseReasons = new List<Func<string>>();
+
+        /// <summary>Replies go out as plain text (rich text tags, icon marks and term tokens taken out) unless a client
+        /// asked for rich text (richtext on). Plain is the default: a tool reads the words, not the markup.</summary>
+        public static bool RichText;
+        // the game's own markup to take out of plain replies (AddTextFilter), run after the built-in ones
+        static readonly List<Func<string, string>> textFilters = new List<Func<string, string>>();
 
         static readonly Dictionary<string, Entry> commands = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
         static readonly ConcurrentQueue<Request> queue = new ConcurrentQueue<Request>();
@@ -82,8 +91,51 @@ namespace Engine
             while (queue.TryDequeue(out _)) { }
             waiting.Clear();
             pauseReasons.Clear();
+            textFilters.Clear();
+            RichText = false;
             lock (logLines) logLines.Clear();
         }
+
+        /// <summary>Add a filter for plain replies: the game's own markup (beyond Unity rich text tags, the tooltip
+        /// layer's icon marks and TextTokens' {icon:} and {term:} tokens, which the bridge takes out itself) turned
+        /// into words or removed. Runs on the main thread, as the reply is given.</summary>
+        public static void AddTextFilter(Func<string, string> filter)
+        {
+            if (filter != null && !textFilters.Contains(filter)) textFilters.Add(filter);
+        }
+
+        static readonly System.Text.RegularExpressions.Regex RichTag =
+            new System.Text.RegularExpressions.Regex(@"</?(?:color|b|i|u|s|size|sup|sub|link|mark|alpha|font|style|align|indent|line-height|nobr|noparse|voffset|cspace|mspace|width|margin|pos|space|sprite|br|lowercase|uppercase|smallcaps)(?:[= ][^<>]*)?>",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+        static readonly System.Text.RegularExpressions.Regex TermToken =
+            new System.Text.RegularExpressions.Regex(@"\{term:([^|}]+)(?:\|([^}]*))?\}", System.Text.RegularExpressions.RegexOptions.Compiled);
+        static readonly System.Text.RegularExpressions.Regex IconToken =
+            new System.Text.RegularExpressions.Regex(@"\{icon:[^}]*\}\s?", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        /// <summary>A reply as plain text: rich text tags out, icon marks out, terms as their shown words.</summary>
+        public static string Plain(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text;
+            foreach (var f in textFilters)
+            {
+                try { text = f(text); }
+                catch (Exception) { }
+            }
+            text = RichTag.Replace(text, "");
+            text = TermToken.Replace(text, m => m.Groups[2].Success ? m.Groups[2].Value : (Utils.TextTokens.HasTerm(m.Groups[1].Value) ? TermName(m.Groups[1].Value) : m.Groups[1].Value));
+            text = IconToken.Replace(text, "");
+            var sb = new StringBuilder(text.Length);
+            bool inIcon = false;
+            foreach (char c in text)
+            {
+                if (c == Utils.Tooltips.IconStart) { inIcon = true; continue; }
+                if (c == Utils.Tooltips.IconEnd) { inIcon = false; continue; }
+                if (!inIcon) sb.Append(c);
+            }
+            return sb.ToString();
+        }
+
+        static string TermName(string id) => Utils.TextTokens.TermName(id) ?? id;
 
         /// <summary>Register a command (case-insensitive name). The handler runs on the main thread and answers
         /// through the request. A later registration of the same name replaces the earlier.</summary>
@@ -262,6 +314,11 @@ namespace Engine
                 r.Reply(sb.ToString().TrimEnd());
             });
             Register("ping", "answers pong", r => r.Reply("pong"));
+            Register("richtext", "richtext [on|off]: replies with the game's markup (rich text tags, icons, terms) or as plain text (the default)", r =>
+            {
+                if (r.Words.Length > 0) RichText = r.Words[0].Equals("on", StringComparison.OrdinalIgnoreCase);
+                r.Reply(RichText ? "rich text" : "plain text");
+            });
             Register("time", "the date, tick, speed and whether paused", r =>
             {
                 var time = TimeOrNull();
@@ -356,16 +413,28 @@ namespace Engine
                 if (lines.Count > n) lines.RemoveRange(0, lines.Count - n);
                 r.Reply(lines.Count == 0 ? "(nothing)" : string.Join("\n", lines));
             });
-            Register("screenshot", "screenshot [path]: the game view to a PNG (default Temp/bridge_screenshot.png); answers with the path", r =>
+            Register("screenshot", "screenshot [path] [now]: the game view to a PNG (default Temp/bridge_screenshot.png), taken once panels opened just before have settled (" + SettleSeconds + " s; now: at once); answers with the path", r =>
             {
-                string path = r.Args.Length > 0 ? r.Args : Path.Combine(Application.dataPath, "..", "Temp", "bridge_screenshot.png");
+                var words = new List<string>(r.Words);
+                bool now = words.Remove("now");
+                string path = words.Count > 0 ? string.Join(" ", words) : Path.Combine(Application.dataPath, "..", "Temp", "bridge_screenshot.png");
                 path = Path.GetFullPath(path);
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
                 if (File.Exists(path)) File.Delete(path);
-                ScreenCapture.CaptureScreenshot(path);
-                float until = Time.realtimeSinceStartup + 10f;
+                // panels slide and fade in (UI transitions, a camera easing in): wait for them so the picture shows
+                // the layout a click would hit
+                float shootAt = Time.realtimeSinceStartup + (now ? 0f : SettleSeconds);
+                bool shot = false;
+                float until = shootAt + 10f;
                 Until(r, () =>
                 {
+                    if (!shot)
+                    {
+                        if (Time.realtimeSinceStartup < shootAt) return false;
+                        ScreenCapture.CaptureScreenshot(path);
+                        shot = true;
+                        return false;
+                    }
                     if (File.Exists(path) && new FileInfo(path).Length > 0) { r.Reply(path); return true; }
                     if (Time.realtimeSinceStartup > until) { r.Fail("the screenshot was not written"); return true; }
                     return false;
@@ -387,6 +456,9 @@ namespace Engine
             DebugBridgeMapCommands.Register();
             DebugBridgeUiCommands.Register();
         }
+
+        /// <summary>Seconds a screenshot waits for UI transitions to end (screenshot ... now skips it).</summary>
+        public static float SettleSeconds = 0.6f;
 
         /// <summary>The time multiplier advance runs at (the game sets its top speed).</summary>
         public static int AdvanceSpeed = 500;

@@ -6,7 +6,8 @@
     python bridge.py --wait 180 "play ROM" "armies ROM"   # right after pressing Play: each command waits for the game
                                                           # to listen and for it to be ready, then goes on at once
 
-A command's answer is printed as is (it may span lines). The exit code is 1 when a command failed (its answer
+A command's answer is printed as is (it may span lines), as plain text: the game takes rich text tags, icons and
+term tokens out (--rich keeps them, for checking what a panel shows). The exit code is 1 when a command failed (its answer
 then goes to stderr), 2 when the game isn't listening (press Play first). Standard library only.
 """
 import argparse
@@ -55,10 +56,13 @@ def main():
     ap.add_argument("--port", type=int, default=DEFAULT_PORT)
     ap.add_argument("--timeout", type=float, default=900.0, help="seconds to wait for one answer")
     ap.add_argument("--echo", action="store_true", help="print each command before its answer")
+    ap.add_argument("--rich", action="store_true", help="answers with the game's markup (richtext on for these commands)")
     ap.add_argument("--wait", type=float, default=0.0,
                     help="seconds to wait for the game to start: each command is tried again while it is not ready yet")
     a = ap.parse_args()
     commands = a.commands or [line.strip() for line in sys.stdin if line.strip()]
+    if a.rich:
+        commands = ["richtext on"] + commands + ["richtext off"]
     failed = False
     try:
         if a.wait > 0:
@@ -71,6 +75,8 @@ def main():
         else:
             answers = send(commands, a.port, a.timeout)
         for c, ok, text in answers:
+            if a.rich and c.startswith("richtext "):
+                continue
             if a.echo:
                 print(f"> {c}")
             if ok:

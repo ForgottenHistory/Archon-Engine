@@ -53,6 +53,9 @@ namespace Utils
 
         public static bool HasTerm(string id) => id != null && terms.ContainsKey(id);
 
+        /// <summary>A term's name as shown (null when unknown).</summary>
+        public static string TermName(string id) => id != null && terms.TryGetValue(id, out var t) ? t.Name : null;
+
         /// <summary>A term's tooltip text, not expanded (null when unknown).</summary>
         public static string TermText(string id) => id != null && terms.TryGetValue(id, out var t) ? t.Text() : null;
 

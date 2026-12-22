@@ -35,7 +35,7 @@ It exits with 1 when a command failed and 2 when nothing is listening.
 The listener and its connections run on background threads. Requests are queued and run on the main thread, one
 after another, from a hidden `DontDestroyOnLoad` object's `Update` (so they also run while time is paused). A handler
 answers through its `Request` (`Reply` / `Fail`), at once or later. `DebugBridge.Until(request, check)` runs a check
-each frame until it returns true. `advance` uses it to answer when the days have passed, and `screenshot` to answer
+each frame until it returns true. Replies are plain text by default: rich-text tags, icon marks and term tokens are stripped on the main thread (`DebugBridge.Plain`; a game adds its own markup through `AddTextFilter`), so a tool reads them without cleaning; `richtext on` or the client's `--rich` keeps them. `advance` uses it to answer when the days have passed, and `screenshot` to answer
 when the file is written. A request still unanswered after `DebugBridge.Timeout` seconds (600) fails.
 
 ## Lifetime
@@ -57,7 +57,8 @@ when the file is written. A request still unanswered after `DebugBridge.Timeout`
 | `simthread [inline\|blocking\|window\|free]` | where the hours run (`TimeManager.ThreadMode`), or sets it |
 | `advance N [hours]` | runs N days (or hours) at `DebugBridge.AdvanceSpeed`, then pauses; answers with the new date |
 | `log [N] [all\|warnings\|errors]` | the last N log lines (default: 30 warnings and errors), exceptions with the top of their stack |
-| `screenshot [path]` | the game view to a PNG (default `Temp/bridge_screenshot.png`), answers with the path |
+| `screenshot [path] [now]` | the game view to a PNG (default `Temp/bridge_screenshot.png`), answers with the path; waits `SettleSeconds` first so panels finish sliding in (`now` skips the wait) |
+| `richtext [on\|off]` | replies keep their markup (on) or come back as plain text (off, the default) |
 | `hover [FX FY \| off]` | puts the tooltip layer's pointer at a screen fraction (0 0 = bottom left) instead of the mouse (`TooltipLayer.PointerOverride`), so a `screenshot` shows the tooltip there; `off` gives it back to the mouse |
 | `camera [wheel N [FX FY] \| pan left\|right\|up\|down S \| record PATH \| mark TEXT \| stop]` | the drawn map camera (look-at point and height in map px, pitch, fov, zoom); injected input through `BaseCameraController.InjectWheel` / `InjectPan` (wheel notches, + = in, the pointer at a screen fraction; a pan held for S seconds), so a camera routine gets the same inputs every run; `record` writes the drawn camera every frame to a TSV (t, phase, camera x y z, look-at x y z: map px, z north from the bottom edge), `mark` names the phase |
 | `lookat [X Y \| province ID] [zoom] [now]` | centres the map camera on a map pixel (row 0 = top) or a province, optionally at a zoom (the camera controller's value: small = close); `now` jumps instead of gliding. Alone: where the camera looks and its zoom |
