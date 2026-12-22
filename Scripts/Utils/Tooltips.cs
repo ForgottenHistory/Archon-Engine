@@ -61,6 +61,10 @@ namespace Utils
         /// <summary>Styles each text run of a heading line (<see cref="HeadMark"/>); null: styled by USS alone.</summary>
         public static Action<Label> HeadRun;
 
+        /// <summary>Called with each tooltip box as it is made (the first, then one per nested depth), for looks a
+        /// style sheet can't give (a sprite loaded at runtime). Set it before <see cref="TooltipLayer.Create"/>.</summary>
+        public static Action<VisualElement> BoxMade;
+
         /// <summary>The texture of an inline icon by name (null: left out).</summary>
         public static Func<string, Texture2D> Icon;
 
@@ -86,6 +90,7 @@ namespace Utils
         static void Reset()
         {
             Format = null;
+            BoxMade = null;
             Icon = null;
             IconSize = null;
             WorldText = null;
@@ -275,6 +280,7 @@ namespace Utils
             l.Bar.style.display = DisplayStyle.None;
             l.Box.Add(l.Bar);
             l.Box.style.display = DisplayStyle.None;
+            Tooltips.BoxMade?.Invoke(l.Box);
             Root.Add(l.Box);
             levels.Add(l);
             return l;
@@ -541,6 +547,7 @@ namespace Utils
                 row.style.alignItems = Align.FlexStart;   // an icon stays on the first line of a wrapped run
                 row.AddToClassList("archon-tooltip-row");
                 if (head) row.AddToClassList("archon-tooltip-head");
+                if (head && l.Rows.childCount == 0 && formatted.IndexOf('\n') >= 0) row.AddToClassList("archon-tooltip-title");   // over the rest
                 int at = 0;
                 while (at <= line.Length)
                 {
@@ -611,7 +618,8 @@ namespace Utils
         {
             float width = label.contentRect.width;
             if (width <= 0f || string.IsNullOrEmpty(label.text)) return;
-            float need = label.MeasureTextSize(label.text, width, VisualElement.MeasureMode.Exactly,
+            // a pixel to spare: the width is the text's own rounded, and a hair too little would count a second line
+            float need = label.MeasureTextSize(label.text, width + 1f, VisualElement.MeasureMode.Exactly,
                                                0f, VisualElement.MeasureMode.Undefined).y;
             if (need <= label.contentRect.height + 0.5f) return;
             var s = label.resolvedStyle;
