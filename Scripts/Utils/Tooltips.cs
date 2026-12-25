@@ -133,7 +133,7 @@ namespace Utils
     ///
     /// Behaviour: the tooltip shows after <see cref="Delay"/> of hovering (moving on to another tooltip while one is
     /// up shows the next at once), follows the pointer, flips to the pointer's other side at the panel's edges, and
-    /// hides while the left or right mouse button is held. Delays and refreshes are presentation throttles, so they
+    /// hides while a mouse button is held (a middle click on one with terms locks it instead). Delays and refreshes are presentation throttles, so they
     /// run in real time.
     ///
     /// Nested tooltips (terms): a tooltip whose text holds term links (<see cref="TextTokens"/> {term:..}) locks after
@@ -299,11 +299,12 @@ namespace Utils
             var picked = inside ? panel.Pick(at) : null;
             float now = Time.unscaledTime;
 
-            // a middle click locks the topmost box at once
+            // a middle click locks the topmost box at once, when it holds terms; otherwise the button hides the tooltip
+            // like the others (a map is dragged with it)
             if (PointerOverride == null && Input.GetMouseButtonDown(2))
             {
                 var top = Top();
-                if (top != null && !top.Locked) Lock(top);
+                if (top != null && !top.Locked && top.HasLinks) Lock(top);
             }
 
             if (First.Shown && First.Locked)
@@ -311,7 +312,7 @@ namespace Utils
                 Nested(picked, at, now, pressed);
                 return;
             }
-            if (!inside || pressed)
+            if (!inside || pressed || PointerOverride == null && Input.GetMouseButton(2))
             {
                 Hide();
                 owner = null; world = false;

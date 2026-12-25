@@ -186,11 +186,12 @@ namespace Map.CameraControllers
         {
             if (!isInitialized) return;
 
-            // Unfocused window or pointer off the view (another monitor): the map takes no input.
+            // Unfocused window or pointer off the view (another monitor): the map takes no input from the player.
+            // Injected input (InjectWheel, InjectPan) works all the same.
             bool inputLive = Application.isFocused && PointerInsideView();
+            HandleZoom(inputLive);
             if (inputLive)
             {
-                HandleZoom();
                 HandleDragScroll();
                 HandleEdgeScroll();
             }
@@ -198,7 +199,7 @@ namespace Map.CameraControllers
             {
                 isDragging = false;
             }
-            if (Application.isFocused) HandleArrowKeys();
+            HandleArrowKeys(Application.isFocused);
 
             ApplySmoothMovement();
 
@@ -243,10 +244,10 @@ namespace Map.CameraControllers
             injectedPanSeconds = seconds;
         }
 
-        void HandleZoom()
+        void HandleZoom(bool inputLive)
         {
             if (ScrollCaptured) return;
-            float scrollDelta = Input.GetAxis("Mouse ScrollWheel") + injectedScroll;
+            float scrollDelta = (inputLive ? Input.GetAxis("Mouse ScrollWheel") : 0f) + injectedScroll;
             Vector2? cursor = injectedCursor;
             injectedScroll = 0f;
             injectedCursor = null;
@@ -347,26 +348,26 @@ namespace Map.CameraControllers
                 targetPosition += PanVelocity(moveDirection, edgeScrollSpeed) * Time.deltaTime;
         }
 
-        void HandleArrowKeys()
+        void HandleArrowKeys(bool inputLive)
         {
             if (!enableArrowKeys) return;
 
             Vector3 moveDirection = Vector3.zero;
 
-            if (global::Utils.KeyboardFocus.Key(KeyCode.LeftArrow))
+            if (inputLive && global::Utils.KeyboardFocus.Key(KeyCode.LeftArrow))
             {
                 moveDirection.x = -1;
             }
-            else if (global::Utils.KeyboardFocus.Key(KeyCode.RightArrow))
+            else if (inputLive && global::Utils.KeyboardFocus.Key(KeyCode.RightArrow))
             {
                 moveDirection.x = 1;
             }
 
-            if (global::Utils.KeyboardFocus.Key(KeyCode.DownArrow))
+            if (inputLive && global::Utils.KeyboardFocus.Key(KeyCode.DownArrow))
             {
                 moveDirection.z = -1;
             }
-            else if (global::Utils.KeyboardFocus.Key(KeyCode.UpArrow))
+            else if (inputLive && global::Utils.KeyboardFocus.Key(KeyCode.UpArrow))
             {
                 moveDirection.z = 1;
             }
