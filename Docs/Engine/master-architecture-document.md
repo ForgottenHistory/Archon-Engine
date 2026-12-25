@@ -377,3 +377,4 @@ Follow the implementation roadmap, avoid the anti-patterns, and you'll have a pe
 ### Architecture Decisions
 - **[Fixed-Point Determinism](../Log/decisions/fixed-point-determinism.md)** - Deterministic math requirements (MUST READ before implementing simulation logic)
 - **[UI Presenter Pattern](../Log/decisions/ui-presenter-pattern-for-panels.md)** - UI pattern rationale
+- **[Why Unity](../Log/decisions/why-unity.md)** - Why Unity and not a custom engine, and when to reconsider
