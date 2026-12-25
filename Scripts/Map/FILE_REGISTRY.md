@@ -150,7 +150,7 @@
 
 ## Loading/
 - **Map.Loading.IMapDataProvider** - Interface for map data sources
-- **Map.Loading.MapDataLoader** - Load map from image files (provinces.png/.bmp, terrain.png/.bmp, heightmap.png/.bmp). Prefers PNG, falls back to BMP. Orchestrates terrain blend map generation after terrain analysis.
+- **Map.Loading.MapDataLoader** - Load map from image files (provinces.png/.bmp, terrain.png/.bmp, heightmap.png/.bmp). Prefers PNG, falls back to BMP. Orchestrates terrain blend map generation after terrain analysis. Without a terrain image, land takes the default land category and the provinces listed under terrain.json5's `terrain_override`.
 - **Map.Loading.ProvinceMapProcessor** - Process loaded province map data. Supports BMP and PNG formats via auto-detection.
 - **Map.Loading.DetailTextureArrayLoader** - Load terrain detail textures into Texture2DArray: scans Assets/Data/textures/terrain_detail/ for {index}_{name}.jpg/png files, supports 0-255 indices, missing textures filled with neutral gray (128,128,128), 512x512 per texture with mipmaps
 - **Map.Loading.NoiseTextureGenerator** - Generate noise textures for terrain variation

@@ -193,6 +193,27 @@ namespace Map.Loading
         }
 
         /// <summary>
+        /// The provinces listed under each terrain.json5 category's terrain_override: province -> terrain id.
+        /// Empty when the file is missing. For maps without a terrain image.
+        /// </summary>
+        private System.Collections.Generic.Dictionary<ushort, byte> ReadTerrainOverrides(global::Core.Registries.Registry<global::Core.Registries.TerrainData> terrains)
+        {
+            var result = new System.Collections.Generic.Dictionary<ushort, byte>();
+            string path = global::Core.Modding.DataFileResolver.IsInitialized
+                ? global::Core.Modding.DataFileResolver.Resolve("map/terrain.json5")
+                : System.IO.Path.Combine(dataDirectory, "map", "terrain.json5");
+            if (path == null || !System.IO.File.Exists(path)) return result;
+            if (!(Json5Loader.LoadJson5File(path)["categories"] is Newtonsoft.Json.Linq.JObject categories)) return result;
+            foreach (var category in categories.Properties())
+            {
+                if (!(category.Value is Newtonsoft.Json.Linq.JObject body) || !terrains.TryGet(category.Name, out var terrain)) continue;
+                foreach (int id in Json5Loader.GetIntArray(body, "terrain_override"))
+                    if (id > 0 && id <= ushort.MaxValue) result[(ushort)id] = terrain.TerrainId;
+            }
+            return result;
+        }
+
+        /// <summary>
         /// Analyze terrain after map init (GPU compute shader).
         /// Must be called AFTER ProvinceIDTexture is populated.
         /// </summary>
@@ -243,7 +264,8 @@ namespace Map.Loading
                 }
                 else
                 {
-                    // No terrain.png — assign from default.json5 water lists + default land terrain
+                    // No terrain.png — assign from default.json5 water lists + default land terrain, then the
+                    // provinces terrain.json5 lists under each category (terrain_override)
                     terrainTypes = new uint[provinceIDs.Length];
 
                     // Find terrain indices for ocean and default land type
@@ -254,6 +276,18 @@ namespace Map.Loading
                         oceanIndex = oceanData.TerrainId;
                     if (terrainRegistry.TryGet("grasslands", out var grassData))
                         landIndex = grassData.TerrainId;
+                    else
+                    {
+                        // a game with its own categories: the first that isn't water (land must never read as ocean)
+                        for (int k = 1; k <= terrainRegistry.Count; k++)
+                        {
+                            var data = terrainRegistry.Get((ushort)k);
+                            if (data == null || data.IsWater) continue;
+                            landIndex = data.TerrainId;
+                            break;
+                        }
+                    }
+                    var listed = ReadTerrainOverrides(terrainRegistry);
 
                     // Load water province lists from default.json5
                     var mapConfig = MapConfigLoader.Load(dataDirectory);
@@ -269,7 +303,7 @@ namespace Map.Loading
                         if (mapConfig.HasValue && mapConfig.Value.IsWater(pid))
                             terrainTypes[i] = oceanIndex;
                         else
-                            terrainTypes[i] = landIndex;
+                            terrainTypes[i] = listed.TryGetValue(pid, out byte own) ? own : landIndex;
                     }
 
                     if (logProgress)
@@ -316,20 +350,22 @@ namespace Map.Loading
                 }
 
                 // Store terrain types into ProvinceState
-                for (int i = 1; i < terrainTypes.Length; i++)
+                for (int i = 0; i < terrainTypes.Length; i++)
                 {
                     ushort provinceID = provinceIDs[i];
+                    if (provinceID == 0) continue;
                     gameState.Provinces.SetProvinceTerrain(provinceID, (ushort)terrainTypes[i]);
                 }
 
                 if (logProgress)
-                    ArchonLogger.Log($"MapDataLoader: Stored {terrainTypes.Length - 1} terrain types", "map_rendering");
+                    ArchonLogger.Log($"MapDataLoader: Stored {terrainTypes.Length} terrain types", "map_rendering");
 
                 // Create ComputeBuffer indexed by province ID
                 uint[] terrainByProvinceID = new uint[65536];
-                for (int i = 1; i < terrainTypes.Length; i++)
+                for (int i = 0; i < terrainTypes.Length; i++)
                 {
                     ushort provinceID = provinceIDs[i];
+                    if (provinceID == 0) continue;
                     terrainByProvinceID[provinceID] = terrainTypes[i];
                 }
 
