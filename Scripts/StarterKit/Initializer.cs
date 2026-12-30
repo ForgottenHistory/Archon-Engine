@@ -224,7 +224,7 @@ namespace StarterKit
                 timeManager.ThreadMode = Core.Systems.SimulationThread.EditorChoice(simulationThread);
                 // Free mode: a frame the player acts in (a click, a key, a drag) waits for the hour that is out, and
                 // tooltip text is worked out only in frames that have the game state
-                Core.Systems.TimeManager.SyncWanted = () => Input.anyKeyDown || Input.GetMouseButton(0) || Input.GetMouseButton(1)
+                Core.Systems.TimeManager.SyncWanted = () => Input.anyKeyDown || global::Utils.KeyboardFocus.AnyInjected || Input.GetMouseButton(0) || Input.GetMouseButton(1)
                     || Input.GetMouseButtonUp(0) || Input.GetMouseButtonUp(1);
                 global::Utils.Tooltips.MayReadNow = () => Core.Systems.SimulationThread.IsStateAvailable;
             }

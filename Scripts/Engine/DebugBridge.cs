@@ -24,7 +24,7 @@ namespace Engine
     ///   written); a request unanswered after <see cref="Timeout"/> fails.
     /// - The GAME starts it (DebugBridge.Start, from its startup) and registers its own commands
     ///   (DebugBridge.Register). Built in: help, ping, time, pause, speed, advance, log, screenshot,
-    ///   lookat (DebugBridgeMapCommands), click and pick (DebugBridgeUiCommands).
+    ///   lookat (DebugBridgeMapCommands), click, pick and key (DebugBridgeUiCommands).
     /// - Commands that change game state should go through the game's commands or run between ticks, like player
     ///   input: the bridge is a player at a keyboard, not a second simulation.
     /// </summary>
