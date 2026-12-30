@@ -30,6 +30,10 @@ namespace Core.Recording
         public double StutterMs = 50;
         /// <summary>An hour longer than this gets a row in slow_hours.tsv.</summary>
         public double SlowHourMs = 30;
+        /// <summary>Keep Unity's profiler on while recording: without it there are no per-script markers and the draw
+        /// calls and batches read zero. It costs a little itself. Set before Begin; the old state returns on Dispose.</summary>
+        public bool UseProfiler = true;
+        bool profilerWasOn;
         /// <summary>The game's own counts beside each row of perf.tsv: a name and how to read it (called while the
         /// game state may be read): armies, wars, events waiting. What grows with the lag points at its cause.</summary>
         public readonly List<(string Name, Func<long> Read)> Counts = new List<(string, Func<long>)>();
@@ -93,6 +97,8 @@ namespace Core.Recording
         {
             recorder = r;
             Current = this;
+            profilerWasOn = UnityEngine.Profiling.Profiler.enabled;
+            if (UseProfiler) UnityEngine.Profiling.Profiler.enabled = true;
             var names = new StringBuilder();
             foreach (var c in Counters) names.Append('\t').Append(c.Column);
             foreach (var c in Counts) names.Append('\t').Append(c.Name);
@@ -119,6 +125,7 @@ namespace Core.Recording
             PerfMeter.FrameStarted -= OnFrame;
             PerfMeter.HourDone -= OnHour;
             PerfMeter.Enabled = wasEnabled;
+            if (UseProfiler) UnityEngine.Profiling.Profiler.enabled = profilerWasOn;
             foreach (var m in markers) m.Recorder.Dispose();
             markers.Clear();
             for (int i = 0; i < counters.Length; i++) if (counters[i].Valid) counters[i].Dispose();
