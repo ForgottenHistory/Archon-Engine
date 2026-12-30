@@ -12,6 +12,8 @@ namespace Engine
     ///                           pointer down and up sent through its panel, so ClickEvent, buttons, toggles and
     ///                           pointer callbacks run as for the mouse; answers with what was hit
     ///   pick FX FY            - what is there (element, its name and classes, its document), without clicking
+    ///   key NAME              - press a key (a KeyCode name: escape, space, b, f2, 1) for one frame, as the keyboard
+    ///                           does for everything that reads hotkeys through KeyboardFocus; answers once it has run
     /// and, for the bridge's hover, <see cref="MovePointer"/>: a pointer move sent to the element there, so what reacts
     /// to the pointer itself (link tags in text: a term's own tooltip, PointerOverLinkTagEvent) does as for the mouse.
     /// The topmost document wins (highest sorting order whose panel picks an element there). Elements with picking mode
@@ -29,6 +31,40 @@ namespace Engine
             DebugBridge.Register("pick",
                 "pick FX FY: the UI element at a screen fraction (0 0 = bottom left), without clicking",
                 r => Click(r, false));
+            DebugBridge.Register("key",
+                "key NAME: press a key for one frame (a KeyCode name: escape, space, b, f2, 1; esc, +, - work too), as the keyboard does; answers when what listens to it has run",
+                Key);
+        }
+
+        static void Key(DebugBridge.Request r)
+        {
+            if (r.Words.Length != 1 || !TryKey(r.Words[0], out var key))
+            { r.Fail("key NAME (a KeyCode name: escape, space, b, f2, 1)"); return; }
+            int asked = Time.frameCount;
+            Utils.KeyboardFocus.Inject(key);
+            // the press is the next frame; answer in the one after, when every reader has had it
+            DebugBridge.Until(r, () =>
+            {
+                if (Time.frameCount <= asked + 1) return false;
+                string held = Utils.KeyboardFocus.Typing ? " (a text field has the keyboard: hotkeys don't hear it)"
+                    : Utils.KeyboardFocus.Blocked ? " (a modal window has the keyboard)" : "";
+                r.Reply($"pressed {key}{held}");
+                return true;
+            });
+        }
+
+        static bool TryKey(string name, out KeyCode key)
+        {
+            switch (name.ToLowerInvariant())
+            {
+                case "esc": key = KeyCode.Escape; return true;
+                case "enter": key = KeyCode.Return; return true;
+                case "+": key = KeyCode.KeypadPlus; return true;
+                case "-": key = KeyCode.Minus; return true;
+            }
+            if (name.Length == 1 && name[0] >= '0' && name[0] <= '9') { key = KeyCode.Alpha0 + (name[0] - '0'); return true; }
+            // Enum.TryParse also takes numbers: only names count
+            return Enum.TryParse(name, true, out key) && key != KeyCode.None && !char.IsDigit(name[0]) && name[0] != '-' && name[0] != '+';
         }
 
         static VisualElement hovered;
