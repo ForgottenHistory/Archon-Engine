@@ -179,6 +179,9 @@ namespace Core.Systems
             if (SyncWanted != null && SyncWanted()) JoinWindow();
         }
 
+        /// <summary>No hours are out, or those out are done and wait to be joined: a frame starting now has the state.</summary>
+        public bool HoursAreDone => simulationThread == null || simulationThread.IsDone;
+
         /// <summary>Wait for hours that are out, so the caller may read game state and submit commands for the
         /// rest of this frame (the debug bridge, a save). Does nothing when none are.</summary>
         public void JoinNow() => JoinWindow();

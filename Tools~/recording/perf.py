@@ -5,6 +5,8 @@
 REC: a recording folder, its name or part of one (default: the newest). Sections:
   YEAR BY YEAR   a row a game year: frames a second, frame times, stutters a minute, what an hour costs, speed reached,
                  memory, collections, the game's counts
+  MONTH, DAY, HOUR  the hours that change the month, those that change the day and the ordinary ones, and the first frame
+                 after each: how long, year by year; then what the month's and the day's work is made of
   WHAT GREW      each part's cost in the first and last fifth of the session, largest growth first: per game hour for the
                  simulation, per frame for the rest
   WHAT COSTS     the dearest parts at the end
@@ -77,11 +79,39 @@ def costs(perf, parts):
     return {k: (v / (hours if k[0] == "sim" else frames), longest[k]) for k, v in ms.items()}
 
 
+KINDS = ("hour: month change", "hour: day change", "hour: ordinary", "frame: after a month change", "frame: after a day change", "frame: the rest")
+
+
+def kinds(perf, parts, out, n):
+    of = {r["tick"]: year(r) for r in perf}
+    first = min(of.values())
+    sums = collections.defaultdict(lambda: [0, 0.0, 0.0])
+    work = collections.defaultdict(lambda: [0, 0.0, 0.0])
+    last = max(of.values()) - 1        # the last two years: what the work costs now
+    for r in parts:
+        if r["tick"] not in of:
+            continue
+        y = of[r["tick"]]
+        into = [sums[y, r["part"]]] if r["part"] in KINDS else [work[r["part"]]] if r["side"] == "sim" and y >= last else []
+        for g in into:
+            g[0] += int(f(r, "calls"))
+            g[1] += f(r, "ms")
+            g[2] = max(g[2], f(r, "max"))
+    cell = lambda g: f"{g[1] / g[0]:.1f} / {g[2]:.0f}" if g[0] else "-"
+    table(["year"] + [k.replace("hour: ", "").replace("frame: ", "frame ") for k in KINDS],
+          [[f"y{y - first + 1}"] + [cell(sums[y, k]) for k in KINDS] for y in sorted(set(of.values()))], out)
+    for cadence in ("monthly", "yearly", "daily", "hourly"):
+        rows = sorted(((k, v) for k, v in work.items() if k.startswith(cadence + " ")), key=lambda kv: -kv[1][1] / max(1, kv[1][0]))[:n]
+        if rows:
+            out.append(f"\n  the {cadence} work, last two years: ms a time")
+            table(["system", "ms", "longest"], [[k.split(" ", 1)[1], f"{v[1] / max(1, v[0]):.2f}", f"{v[2]:.1f}"] for k, v in rows], out)
+
+
 def compare(a, b, names, out, n):
     rows = []
     for k in sorted(set(a) | set(b), key=lambda k: -abs(b.get(k, (0, 0))[0] - a.get(k, (0, 0))[0])):
         (x, xl), (y, yl) = a.get(k, (0, 0)), b.get(k, (0, 0))
-        if k[1] in WAITS or max(x, y) < 0.005:
+        if k[1] in WAITS or k[1] in KINDS or max(x, y) < 0.005:
             continue
         rows.append([k[1], k[0], f"{x:.3f}", f"{y:.3f}", f"{y - x:+.3f}", f"x{y / x:.1f}" if x > 0.0005 else "new", f"{xl:.0f}", f"{yl:.0f}"])
     table(["part", "side", names[0], names[1], "change", "", "longest", "longest"], rows[:n], out)
@@ -116,6 +146,8 @@ def report(folder, n=15, worst=8):
     counts = head[head.index("batches") + 1:] if "batches" in head else []
     out.append("YEAR BY YEAR (frame and hour times in ms; >50/min = stutters a minute; waited = ms frames waited for the simulation; memory in MB)")
     years(perf, out, counts)
+    out.append("\nMONTH, DAY, HOUR (ms: average / longest)")
+    kinds(perf, parts, out, n)
     played = [r for r in perf if f(r, "hours") > 0]
     fifth = max(1, len(played) // 5)
     if len(played) >= 5:
@@ -124,7 +156,7 @@ def report(folder, n=15, worst=8):
     out.append("\nWHAT COSTS at the end (the same units)")
     end = costs(played[-fifth:], parts)
     for sim in (True, False):
-        rows = [[k[1], k[0], f"{v[0]:.3f}", f"{v[1]:.1f}"] for k, v in sorted(end.items(), key=lambda kv: -kv[1][0]) if (k[0] == "sim") == sim and k[1] not in WAITS][:n]
+        rows = [[k[1], k[0], f"{v[0]:.3f}", f"{v[1]:.1f}"] for k, v in sorted(end.items(), key=lambda kv: -kv[1][0]) if (k[0] == "sim") == sim and k[1] not in WAITS and k[1] not in KINDS][:n]
         table(["part", "side", "ms", "longest"], rows, out)
     _, st = rec.load(folder, "stutters")
     out.append(f"\nSTUTTERS: {len(st)} frames over 50 ms, {sum(1 for r in st if r['gc'] == '1')} with a garbage collection")
@@ -161,6 +193,10 @@ def main():
         for d, (perf, _) in zip((folder, other), both):
             out.append(d)
             years(perf, out, [])
+        for d, (perf, _) in zip((folder, other), both):
+            out.append("")
+            kinds(perf, rec.load(d, "perf_parts")[1], out, 10)
+        out.append("")
         compare(both[0][1], both[1][1], ("first", "second"), out, a.parts)
         print("\n".join(out))
         return

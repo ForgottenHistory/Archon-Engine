@@ -103,6 +103,9 @@ namespace Core.Recording
             slowHours = r.Table("slow_hours", "ms\tparts");
             for (int i = 0; i < Counters.Length; i++) counters[i] = Counter(Counters[i].Counter);
             FindMarkers();
+            var t = r.GameState.Time;
+            hoursMonth = lastFrameMonth = t.CurrentYear * 12 + t.CurrentMonth;
+            hoursDay = lastFrameDay = (int)(r.Tick / 24);
             wasEnabled = PerfMeter.Enabled;
             PerfMeter.Enabled = true;
             ClearSlots();
@@ -182,6 +185,8 @@ namespace Core.Recording
             double ms = (now - before) * PerfMeter.MsPerTick;
             frames++;
             frameSum += ms;
+            frameKind.Add(now - before);
+            NextFrameKind();
             if (ms > frameMax) frameMax = ms;
             histogram[Math.Min(Buckets, (int)(ms / BucketMs))]++;
             if (ms > 33.4) over33++;
@@ -216,7 +221,7 @@ namespace Core.Recording
             top.Clear();
             foreach (var m in markers) if (m.Last > 1000000) top.Add((m.Name, m.Last / 1e6));
             PerfMeter.Slots(false, slots);
-            foreach (var s in slots) if (s.Recent * PerfMeter.MsPerTick > 1) top.Add((s.Name, s.Recent * PerfMeter.MsPerTick));
+            foreach (var s in slots) if (!Whole(s) && s.Recent * PerfMeter.MsPerTick > 1) top.Add((s.Name, s.Recent * PerfMeter.MsPerTick));
             sb.Clear();
             Top(sb, top, 12);
             stutters.Row(string.Format(CultureInfo.InvariantCulture, "{0:0.0}\t{1}\t{2}\t{3}", ms, collected ? 1 : 0,
@@ -234,13 +239,43 @@ namespace Core.Recording
 
         readonly List<(string Name, double Ms)> hourTop = new List<(string, double)>();
 
+        // The hours apart by what they carry: a month's change, a day's, neither. And the first frame to show each
+        // change, which redraws what it moved.
+        static readonly PerfMeter.Slot MonthHour = PerfMeter.Get("hour: month change", true), DayHour = PerfMeter.Get("hour: day change", true),
+            PlainHour = PerfMeter.Get("hour: ordinary", true);
+        static readonly PerfMeter.Slot MonthFrame = PerfMeter.Get("frame: after a month change", false), DayFrame = PerfMeter.Get("frame: after a day change", false),
+            PlainFrame = PerfMeter.Get("frame: the rest", false);
+        static bool Whole(PerfMeter.Slot s) => s == PerfMeter.Hour || s == MonthHour || s == DayHour || s == PlainHour
+                                               || s == MonthFrame || s == DayFrame || s == PlainFrame;
+        int lastFrameMonth = int.MinValue, lastFrameDay = int.MinValue;
+        volatile int hoursMonth, hoursDay;
+        PerfMeter.Slot frameKind = PlainFrame;
+
+        /// <summary>What the frame now starting shows first: a month's change, a day's, or neither. Changes count from
+        /// the frame that has the state again (Free mode), so the hand-offs and redraws of the change fall in it.</summary>
+        void NextFrameKind()
+        {
+            var time = recorder.GameState.Time;
+            frameKind = PlainFrame;
+            if (!time.HoursAreDone) return;
+            if (hoursMonth != lastFrameMonth) frameKind = MonthFrame;
+            else if (hoursDay != lastFrameDay) frameKind = DayFrame;
+            lastFrameMonth = hoursMonth;
+            lastFrameDay = hoursDay;
+        }
+
         void OnHour(long took)
         {
+            var time = recorder.GameState.Time;
+            int day = (int)(recorder.Tick / 24), month = time.CurrentYear * 12 + time.CurrentMonth;
+            (month != hoursMonth ? MonthHour : day != hoursDay ? DayHour : PlainHour).Add(took);
+            hoursMonth = month;
+            hoursDay = day;
             double ms = took * PerfMeter.MsPerTick;
             if (ms < SlowHourMs || recorder.Stopped) return;
             PerfMeter.Slots(true, hourSlots);
             hourTop.Clear();
-            foreach (var s in hourSlots) if (s != PerfMeter.Hour && s.Recent * PerfMeter.MsPerTick > 0.5) hourTop.Add((s.Name, s.Recent * PerfMeter.MsPerTick));
+            foreach (var s in hourSlots) if (!Whole(s) && s.Recent * PerfMeter.MsPerTick > 0.5) hourTop.Add((s.Name, s.Recent * PerfMeter.MsPerTick));
             hourText.Clear();
             Top(hourText, hourTop, 12);
             slowHours.Row(string.Format(CultureInfo.InvariantCulture, "{0:0.0}\t{1}", ms, hourText));
@@ -343,14 +378,17 @@ namespace Core.Recording
             text.Append(string.Format(CultureInfo.InvariantCulture, "speed {0}: {1} hours, {2:0.00} ms each, the longest {3:0.0} ms; frames waited {4:0.0} ms for them; heap {5:0} MB, {6} collections",
                 time.GameSpeed, hour.Calls, hour.Calls > 0 ? hour.Ticks * PerfMeter.MsPerTick / hour.Calls : 0, hour.Longest * PerfMeter.MsPerTick,
                 PerfMeter.Wait.Ticks * PerfMeter.MsPerTick, lastGcUsed / 1048576.0, GC.CollectionCount(0) - collections));
+            foreach (var s in new[] { MonthHour, DayHour, PlainHour, MonthFrame, DayFrame, PlainFrame })
+                if (s.Calls > 0) text.Append(string.Format(CultureInfo.InvariantCulture, "\n{0}: {1}, {2:0.0} ms each, at worst {3:0.0}",
+                    s.Name, s.Calls, s.Ticks * PerfMeter.MsPerTick / s.Calls, s.Longest * PerfMeter.MsPerTick));
             var list = new List<(string, double)>();
             var from = new List<PerfMeter.Slot>();
             PerfMeter.Slots(true, from);
-            foreach (var s in from) if (s != hour && s.Ticks > 0) list.Add((s.Name, s.Ticks * PerfMeter.MsPerTick));
+            foreach (var s in from) if (!Whole(s) && s.Ticks > 0) list.Add((s.Name, s.Ticks * PerfMeter.MsPerTick));
             Top(text.Append("\nsimulation, ms: "), list, 10);
             list.Clear();
             PerfMeter.Slots(false, from);
-            foreach (var s in from) if (s.Ticks > 0) list.Add((s.Name, s.Ticks * PerfMeter.MsPerTick / frames));
+            foreach (var s in from) if (!Whole(s) && s.Ticks > 0) list.Add((s.Name, s.Ticks * PerfMeter.MsPerTick / frames));
             foreach (var m in markers) if (m.Ns > 0) list.Add((m.Name, m.Ns / 1e6 / frames));
             Top(text.Append("\nframes, ms a frame: "), list, 14);
             return text.ToString();
