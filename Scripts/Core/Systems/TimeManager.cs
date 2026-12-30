@@ -113,7 +113,7 @@ namespace Core.Systems
                 if (phase.subSystemList == null) continue;
                 if (phase.type == typeof(UnityEngine.PlayerLoop.Initialization) && Array.FindIndex(phase.subSystemList, s => s.type == typeof(SimulationJoin)) < 0)
                 {
-                    phase.subSystemList = Inserted(phase.subSystemList, 0, typeof(SimulationJoin), () => windowOwner?.FrameStart());
+                    phase.subSystemList = Inserted(phase.subSystemList, 0, typeof(SimulationJoin), () => { Diagnostics.PerfMeter.OnFrameStarted(); windowOwner?.FrameStart(); });
                     changed = true;
                 }
                 if (phase.type == typeof(PreUpdate) && Array.FindIndex(phase.subSystemList, s => s.type == typeof(SimulationSync)) < 0)
@@ -214,6 +214,9 @@ namespace Core.Systems
         private FixedPoint64 hoursPerSecond = FixedPoint64.FromInt(24);
 
         /// <summary>Game hours that pass per real second at speed 1 (default 24 = a day per second). Games tune the pace here.</summary>
+        public float BaseHoursPerSecond => hoursPerSecond.ToFloat();
+
+        /// <summary>Sets <see cref="BaseHoursPerSecond"/>.</summary>
         public void SetBaseHoursPerSecond(float hours) => hoursPerSecond = FixedPoint64.FromFloat(Mathf.Max(0.1f, hours));
 
         // Tick counter for command synchronization (CRITICAL for multiplayer)
@@ -403,11 +406,12 @@ namespace Core.Systems
         /// </summary>
         private void AdvanceHour()
         {
+            long measured = Diagnostics.PerfMeter.HourStarted();
             hour++;
             currentTick++;
 
             // Emit hourly event
-            OnHourlyTick?.Invoke(hour);
+            hourlyChain.Invoke(OnHourlyTick, hour);
             eventBus?.Emit(new HourlyTickEvent { GameTime = GetCurrentGameTime(), Tick = currentTick });
 
             if (hour >= calendar.HoursPerDay)
@@ -417,7 +421,15 @@ namespace Core.Systems
             }
 
             AfterHour?.Invoke(currentTick);
+            Diagnostics.PerfMeter.HourEnded(measured);
         }
+
+        // Each tick's handlers, timed one by one while PerfMeter is on
+        private readonly Diagnostics.PerfChain hourlyChain = new Diagnostics.PerfChain("hourly");
+        private readonly Diagnostics.PerfChain dailyChain = new Diagnostics.PerfChain("daily");
+        private readonly Diagnostics.PerfChain weeklyChain = new Diagnostics.PerfChain("weekly");
+        private readonly Diagnostics.PerfChain monthlyChain = new Diagnostics.PerfChain("monthly");
+        private readonly Diagnostics.PerfChain yearlyChain = new Diagnostics.PerfChain("yearly");
 
         /// <summary>
         /// Advance game time by one day
@@ -427,13 +439,13 @@ namespace Core.Systems
             day++;
 
             // Emit daily event
-            OnDailyTick?.Invoke(day);
+            dailyChain.Invoke(OnDailyTick, day);
             eventBus?.Emit(new DailyTickEvent { GameTime = GetCurrentGameTime(), Tick = currentTick });
 
             // Weekly event (every 7 days)
             if (day % 7 == 0)
             {
-                OnWeeklyTick?.Invoke(day / 7);
+                weeklyChain.Invoke(OnWeeklyTick, day / 7);
                 eventBus?.Emit(new WeeklyTickEvent { GameTime = GetCurrentGameTime(), Tick = currentTick });
             }
 
@@ -461,13 +473,13 @@ namespace Core.Systems
             }
 
             // Emit monthly event
-            OnMonthlyTick?.Invoke(month);
+            monthlyChain.Invoke(OnMonthlyTick, month);
             eventBus?.Emit(new MonthlyTickEvent { GameTime = GetCurrentGameTime(), Tick = currentTick });
 
             // Emit yearly event (after the month, as before)
             if (newYear)
             {
-                OnYearlyTick?.Invoke(year);
+                yearlyChain.Invoke(OnYearlyTick, year);
                 eventBus?.Emit(new YearlyTickEvent { GameTime = GetCurrentGameTime(), Tick = currentTick });
             }
         }
