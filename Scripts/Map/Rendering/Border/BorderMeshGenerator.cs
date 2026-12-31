@@ -31,6 +31,11 @@ namespace Map.Rendering
     /// chunk of its middle point; a junction cap in the chunk of its corner, built from every same-class arc
     /// end at that corner (ends cached per arc), so caps stay right across chunk edges. Chunk meshes get
     /// their real bounds (plus a margin for the shader's width and height offsets) and are culled.
+    ///
+    /// Line mode (PrepareLines / ApplyLines, a MapLineLayer updated in the background): the same chunks for lines that
+    /// come as a new list each time. PrepareLines touches no Unity object, so a worker thread can run it: it signs what
+    /// each chunk and class would draw and builds geometry only where that changed; ApplyLines, on the main thread,
+    /// uploads those meshes alone.
     /// </summary>
     public class BorderMeshGenerator
     {
@@ -48,6 +53,7 @@ namespace Map.Rendering
 
         // Chunked mode
         public const float ChunkPixels = 512f;
+        private readonly float chunkPixels;            // a chunk's side (ChunkPixels unless asked otherwise)
         private const float BoundsMarginPixels = 32f; // shader width offsets (screen-pixel floor when zoomed out)
         private int chunksX, chunksY;
         private int[] arcChunk;                        // chunk of the arc's strip, -1 = no geometry
@@ -58,7 +64,7 @@ namespace Map.Rendering
         private Dictionary<Vector2Int, List<(int arc, bool start)>> cornerArcs;
         private readonly SortedDictionary<long, Mesh> chunkMeshes = new SortedDictionary<long, Mesh>(); // (class << 32 | chunk)
 
-        private class Builder
+        internal class Builder
         {
             public readonly List<Vector3> verts = new List<Vector3>();
             public readonly List<Vector3> normals = new List<Vector3>();
@@ -69,8 +75,9 @@ namespace Map.Rendering
                 new Dictionary<Vector2Int, List<(Vector3, Vector3, Vector3, float)>>();
         }
 
-        public BorderMeshGenerator(float mapWidthPx, float mapHeightPx, Transform mapPlaneTransform)
+        public BorderMeshGenerator(float mapWidthPx, float mapHeightPx, Transform mapPlaneTransform, float chunkSidePixels = ChunkPixels)
         {
+            chunkPixels = chunkSidePixels;
             mapWidthPixels = mapWidthPx;
             mapHeightPixels = mapHeightPx;
 
@@ -200,8 +207,8 @@ namespace Map.Rendering
 
             var arcs = cache.Arcs;
             int n = arcs.Count;
-            chunksX = Mathf.Max(1, Mathf.CeilToInt(mapWidthPixels / ChunkPixels));
-            chunksY = Mathf.Max(1, Mathf.CeilToInt(mapHeightPixels / ChunkPixels));
+            chunksX = Mathf.Max(1, Mathf.CeilToInt(mapWidthPixels / chunkPixels));
+            chunksY = Mathf.Max(1, Mathf.CeilToInt(mapHeightPixels / chunkPixels));
             int chunkCount = chunksX * chunksY;
             arcChunk = new int[n];
             arcStartChunk = new int[n];
@@ -244,7 +251,7 @@ namespace Map.Rendering
             }
             RefreshMeshList();
             ArchonLogger.Log($"BorderMeshGenerator: {n} arcs in {chunkMeshes.Count} chunk meshes ({chunksX}x{chunksY} chunks of " +
-                             $"{ChunkPixels} px, {built} built) in {sw.ElapsedMilliseconds}ms", "map_initialization");
+                             $"{chunkPixels} px, {built} built) in {sw.ElapsedMilliseconds}ms", "map_initialization");
         }
 
         /// <summary>Rebuild only the chunks and classes the changed arcs (with their old class) touch.</summary>
@@ -273,8 +280,8 @@ namespace Map.Rendering
 
         private int ChunkOf(Vector2 pixel)
         {
-            int cx = Mathf.Clamp(Mathf.FloorToInt(pixel.x / ChunkPixels), 0, chunksX - 1);
-            int cy = Mathf.Clamp(Mathf.FloorToInt(pixel.y / ChunkPixels), 0, chunksY - 1);
+            int cx = Mathf.Clamp(Mathf.FloorToInt(pixel.x / chunkPixels), 0, chunksX - 1);
+            int cy = Mathf.Clamp(Mathf.FloorToInt(pixel.y / chunkPixels), 0, chunksY - 1);
             return cy * chunksX + cx;
         }
 
@@ -316,7 +323,11 @@ namespace Map.Rendering
                 if (ends.Count >= 2) AddJunctionCap(ends, b);
             }
             if (b.verts.Count == 0) return;
+            chunkMeshes[key] = ChunkMesh(b, classId, chunk);
+        }
 
+        private Mesh ChunkMesh(Builder b, int classId, int chunk)
+        {
             var mesh = new Mesh { name = $"Lines {classId} chunk {chunk}", indexFormat = IndexFormat.UInt32 };
             mesh.SetVertices(b.verts);
             mesh.SetNormals(b.normals);
@@ -327,7 +338,149 @@ namespace Map.Rendering
             var bounds = mesh.bounds;
             bounds.Expand(new Vector3(BoundsMarginPixels * 2f * worldPerPixel.x, 2000f, BoundsMarginPixels * 2f * worldPerPixel.y));
             mesh.bounds = bounds;
-            chunkMeshes[key] = mesh;
+            return mesh;
+        }
+
+        // --- Line mode ----------------------------------------------------------------------------------------
+
+        /// <summary>What PrepareLines found changed, for ApplyLines.</summary>
+        public sealed class LineUpdate
+        {
+            internal readonly List<(long key, Builder geometry)> Built = new List<(long, Builder)>();
+            internal readonly List<long> Gone = new List<long>();
+            internal Dictionary<long, ulong> Signatures;
+            /// <summary>Chunk meshes that change, of all there are.</summary>
+            public int Changed => Built.Count + Gone.Count;
+            public int Chunks => Signatures.Count;
+        }
+
+        private Dictionary<long, ulong> lineSignatures = new Dictionary<long, ulong>(); // (class << 32 | chunk) -> what its mesh was built from
+
+        /// <summary>
+        /// Works out which chunk meshes these lines change and builds their geometry. No Unity object is touched: call it
+        /// from any thread, one call at a time, each followed by ApplyLines before the next. Class ids must keep their
+        /// meaning between calls.
+        /// </summary>
+        public LineUpdate PrepareLines(IReadOnlyList<(BorderArc arc, int classId)> lines, bool junctionCaps)
+        {
+            chunksX = Mathf.Max(1, Mathf.CeilToInt(mapWidthPixels / chunkPixels));
+            chunksY = Mathf.Max(1, Mathf.CeilToInt(mapHeightPixels / chunkPixels));
+
+            // the lines of each chunk and class, and the line ends at each corner, both in list order
+            var members = new Dictionary<long, List<int>>();
+            var corners = new Dictionary<(int classId, Vector2Int corner), List<(int line, bool start)>>();
+            var cornerOrder = new List<(int classId, Vector2Int corner)>();
+            var hashes = new ulong[lines.Count];
+            for (int i = 0; i < lines.Count; i++)
+            {
+                var (arc, classId) = lines[i];
+                if (arc.Points.Length < 2) continue;
+                hashes[i] = HashOf(arc);
+                long key = Key(ChunkOf(arc.Points[arc.Points.Length / 2]), classId);
+                if (!members.TryGetValue(key, out var list)) members[key] = list = new List<int>();
+                list.Add(i);
+                if (!junctionCaps || arc.Closed) continue;
+                AddLineEnd(classId, arc.Points[0], i, true);
+                AddLineEnd(classId, arc.Points[arc.Points.Length - 1], i, false);
+            }
+
+            void AddLineEnd(int classId, Vector2 point, int line, bool start)
+            {
+                var at = (classId, CornerKey(point));
+                if (!corners.TryGetValue(at, out var list))
+                {
+                    corners[at] = list = new List<(int, bool)>(3);
+                    cornerOrder.Add(at);
+                }
+                list.Add((line, start));
+            }
+
+            var update = new LineUpdate { Signatures = new Dictionary<long, ulong>() };
+            foreach (var kv in members)
+            {
+                ulong h = HashStart;
+                foreach (int i in kv.Value) h = Mix(h, hashes[i]);
+                update.Signatures[kv.Key] = h;
+            }
+            var caps = new Dictionary<long, List<(int classId, Vector2Int corner)>>();
+            foreach (var at in cornerOrder)
+            {
+                var ends = corners[at];
+                if (ends.Count < 2) continue;
+                long key = Key(ChunkOf(new Vector2(at.corner.x, at.corner.y)), at.classId);
+                if (!caps.TryGetValue(key, out var list)) caps[key] = list = new List<(int, Vector2Int)>();
+                list.Add(at);
+                ulong h = update.Signatures.TryGetValue(key, out ulong before) ? before : HashStart;
+                h = Mix(h, 0xCAFEUL);
+                foreach (var (line, start) in ends) h = Mix(Mix(h, hashes[line]), start ? 1UL : 2UL);
+                update.Signatures[key] = h;
+            }
+
+            foreach (var kv in update.Signatures)
+            {
+                if (lineSignatures.TryGetValue(kv.Key, out ulong was) && was == kv.Value) continue;
+                var b = new Builder();
+                if (members.TryGetValue(kv.Key, out var own))
+                    foreach (int i in own) AddStrip(lines[i].arc, b, recordEnds: false);
+                if (caps.TryGetValue(kv.Key, out var joined))
+                    foreach (var at in joined)
+                    {
+                        var ends = new List<(Vector3 center, Vector3 left, Vector3 right, float level)>(4);
+                        foreach (var (line, start) in corners[at]) ends.Add(EndOf(lines[line].arc, start));
+                        AddJunctionCap(ends, b);
+                    }
+                update.Built.Add((kv.Key, b));
+            }
+            foreach (long key in lineSignatures.Keys)
+                if (!update.Signatures.ContainsKey(key)) update.Gone.Add(key);
+            return update;
+        }
+
+        /// <summary>Uploads what PrepareLines built (main thread).</summary>
+        public void ApplyLines(LineUpdate update)
+        {
+            foreach (long key in update.Gone) DropChunk(key);
+            foreach (var (key, geometry) in update.Built)
+            {
+                DropChunk(key);
+                if (geometry.verts.Count > 0) chunkMeshes[key] = ChunkMesh(geometry, (int)(key >> 32), (int)(key & 0xFFFFFFFF));
+            }
+            lineSignatures = update.Signatures;
+            RefreshMeshList();
+        }
+
+        private void DropChunk(long key)
+        {
+            if (!chunkMeshes.TryGetValue(key, out var old)) return;
+            if (old != null) Object.Destroy(old);
+            chunkMeshes.Remove(key);
+        }
+
+        /// <summary>The strip's end as AddStrip makes it.</summary>
+        private (Vector3 center, Vector3 left, Vector3 right, float level) EndOf(BorderArc arc, bool start)
+        {
+            var pts = Subdivide(arc.Points, arc.Levels, out var levels);
+            int i = start ? 0 : pts.Count - 1;
+            Vector3 offset = PixelDirToWorld(Perpendicular(pts, i, false));
+            return (PixelToWorld(pts[i]), -offset, offset, levels != null ? levels[i] : 0f);
+        }
+
+        private const ulong HashStart = 14695981039346656037UL;
+
+        private static ulong Mix(ulong h, ulong v)
+        {
+            h = (h ^ v) * 1099511628211UL;
+            return h ^ (h >> 29);
+        }
+
+        private static ulong HashOf(BorderArc arc)
+        {
+            ulong h = Mix(HashStart, (ulong)arc.Points.Length);
+            foreach (var p in arc.Points)
+                h = Mix(h, ((ulong)(uint)System.BitConverter.SingleToInt32Bits(p.x) << 32) | (uint)System.BitConverter.SingleToInt32Bits(p.y));
+            if (arc.Levels != null)
+                foreach (float l in arc.Levels) h = Mix(h, (uint)System.BitConverter.SingleToInt32Bits(l));
+            return h;
         }
 
         /// <summary>Meshes / MeshClassIds from the chunk meshes, by class then chunk.</summary>

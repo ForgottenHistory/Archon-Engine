@@ -67,10 +67,23 @@ namespace Core.Systems
         {
             for (int i = 0; i < handOffs.Count; i++) // by index: a hand-off runs on the main thread and adds none
             {
+                long since = Diagnostics.PerfMeter.Enabled ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
                 try { handOffs[i](); }
                 catch (Exception e) { Debug.LogException(e); }
+                if (since != 0) HandOffSlot(handOffs[i]).Add(System.Diagnostics.Stopwatch.GetTimestamp() - since);
             }
             handOffs.Clear();
+        }
+
+        // Hand-offs are measured by class (PerfMeter); a closure is a new delegate each time but its method is the same
+        private readonly System.Collections.Generic.Dictionary<System.Reflection.MethodInfo, Diagnostics.PerfMeter.Slot> handOffSlots =
+            new System.Collections.Generic.Dictionary<System.Reflection.MethodInfo, Diagnostics.PerfMeter.Slot>();
+
+        private Diagnostics.PerfMeter.Slot HandOffSlot(Action handOff)
+        {
+            if (!handOffSlots.TryGetValue(handOff.Method, out var slot))
+                handOffSlots[handOff.Method] = slot = Diagnostics.PerfMeter.Get("hand-off " + Diagnostics.PerfMeter.Owner(handOff), false);
+            return slot;
         }
 
         // Scratch memory of this thread (TempMemory): taken back after each piece of work
@@ -232,7 +245,13 @@ namespace Core.Systems
         public void Join()
         {
             if (!busy) return;
-            workDone.Wait();
+            if (!workDone.IsSet && Diagnostics.PerfMeter.Enabled && !onSimulationThread)
+            {
+                long since = System.Diagnostics.Stopwatch.GetTimestamp();
+                workDone.Wait();
+                Diagnostics.PerfMeter.Wait.Add(System.Diagnostics.Stopwatch.GetTimestamp() - since);
+            }
+            else workDone.Wait();
             work = null;
             busy = false;
             anyBusy = false;

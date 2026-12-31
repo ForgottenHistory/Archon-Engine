@@ -392,6 +392,12 @@ namespace Engine
                     return true;
                 });
             });
+            Register("perf", "perf: how the game has run since the recording's last row (this game month at most): frame times, stutters, the simulation's hours, the dearest parts", r =>
+            {
+                var source = Core.Recording.PerformanceSource.Current;
+                if (source == null) { r.Fail("nothing records performance"); return; }
+                r.Reply(source.Summary());
+            });
             Register("log", "log [N] [all|warnings|errors]: the log's last N lines (default 30 warnings and errors)", r =>
             {
                 int n = 30;

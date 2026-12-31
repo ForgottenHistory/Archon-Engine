@@ -260,6 +260,7 @@ namespace Core
                     invocationCache = listeners.GetInvocationList();
 
                 var handlers = invocationCache;
+                var slots = Diagnostics.PerfMeter.Enabled && handlers != null ? Slots(handlers) : null;
 
                 // Process all events
                 while (processingQueue.Count > 0)
@@ -273,6 +274,7 @@ namespace Core
                     {
                         for (int i = 0; i < handlers.Length; i++)
                         {
+                            long since = slots != null ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
                             try
                             {
                                 // NO BOXING - direct Action<T> call
@@ -282,6 +284,7 @@ namespace Core
                             {
                                 ArchonLogger.LogError($"Error processing event {typeof(T).Name}: {e.Message}\n{e.StackTrace}", "core_events");
                             }
+                            if (slots != null) slots[i].Add(System.Diagnostics.Stopwatch.GetTimestamp() - since);
                         }
                     }
 
@@ -289,6 +292,20 @@ namespace Core
                 }
 
                 return processed;
+            }
+
+            // Each handler's cost by class (PerfMeter), read again when the listener set changes
+            private Delegate[] slotsOf;
+            private Diagnostics.PerfMeter.Slot[] handlerSlots;
+
+            private Diagnostics.PerfMeter.Slot[] Slots(Delegate[] handlers)
+            {
+                if (ReferenceEquals(slotsOf, handlers)) return handlerSlots;
+                slotsOf = handlers;
+                handlerSlots = new Diagnostics.PerfMeter.Slot[handlers.Length];
+                for (int i = 0; i < handlers.Length; i++)
+                    handlerSlots[i] = Diagnostics.PerfMeter.Get($"event {typeof(T).Name} {Diagnostics.PerfMeter.Owner(handlers[i])}", false);
+                return handlerSlots;
             }
 
             public void Clear()

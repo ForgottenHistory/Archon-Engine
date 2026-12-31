@@ -21,6 +21,10 @@ namespace Core.Recording
         public string Name;
         /// <summary>Recordings to keep under Root, this one included; older ones are deleted. 0 keeps all.</summary>
         public int Keep = 12;
+        /// <summary>A recording of at least this many game hours counts as a long one (0: none does). Short ones, test
+        /// runs mostly, then never push a long one out: the newest Keep short ones stay, and the newest KeepLong long ones.</summary>
+        public ulong LongHours = 0;
+        public int KeepLong = 8;
         /// <summary>Every successfully executed command, with its public fields and properties (commands.tsv).</summary>
         public bool Commands = true;
         /// <summary>Warnings, errors and exceptions from the Unity log (log.tsv).</summary>
@@ -142,10 +146,11 @@ namespace Core.Recording
             GameState = gameState;
             this.options = options;
             System.IO.Directory.CreateDirectory(options.Root);
-            Prune(options.Root, options.Keep);
+            Prune(options);
             Directory = Path.Combine(options.Root, options.Name);
             System.IO.Directory.CreateDirectory(Directory);
 
+            startTick = Tick;
             WriteMeta();
             var countries = Table("countries", "id\ttag", timed: false);
             var ids = gameState.Countries.GetAllCountryIds(Core.Systems.TempMemory.Allocator);
@@ -249,6 +254,7 @@ namespace Core.Recording
             if (day != lastFlushDay)
             {
                 lastFlushDay = day;
+                MarkLong();
                 long started = System.Diagnostics.Stopwatch.GetTimestamp();
                 Flush();
                 Spent("flush", started);
@@ -276,6 +282,11 @@ namespace Core.Recording
         public void Stop()
         {
             if (Stopped) return;
+            foreach (var s in sources)
+            {
+                try { (s as IDisposable)?.Dispose(); }
+                catch (Exception e) { ArchonLogger.LogWarning($"SessionRecorder: {s.GetType().Name}.Dispose - {e.Message}", "core_recording"); }
+            }
             Stopped = true;
             if (commands != null && GameState.CommandProcessor != null) GameState.CommandProcessor.CommandExecuted -= OnCommand;
             if (log != null) Application.logMessageReceivedThreaded -= OnLog;
@@ -321,13 +332,28 @@ namespace Core.Recording
 
         static string Escape(string s) => (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"");
 
-        static void Prune(string root, int keep)
+        const string LongMark = "long";      // an empty file in a long recording's folder
+        ulong startTick;
+        bool markedLong;
+
+        /// <summary>Marks the folder once the recording is long enough to be kept as a long one.</summary>
+        void MarkLong()
         {
-            if (keep <= 0) return;
-            var dirs = new List<string>(System.IO.Directory.GetDirectories(root));
+            if (markedLong || options.LongHours == 0 || Tick < startTick + options.LongHours) return;
+            markedLong = true;
+            try { File.WriteAllText(Path.Combine(Directory, LongMark), ""); } catch { /* best effort */ }
+        }
+
+        static void Prune(RecordingOptions options)
+        {
+            if (options.Keep <= 0) return;
+            var dirs = new List<string>(System.IO.Directory.GetDirectories(options.Root));
             dirs.Sort(StringComparer.Ordinal);
-            for (int i = 0; i < dirs.Count - (keep - 1); i++)
+            int shortLeft = options.Keep - 1, longLeft = options.KeepLong;      // the new one is the first short one
+            for (int i = dirs.Count - 1; i >= 0; i--)
             {
+                bool isLong = options.LongHours > 0 && File.Exists(Path.Combine(dirs[i], LongMark));
+                if ((isLong ? longLeft-- : shortLeft--) > 0) continue;
                 try { System.IO.Directory.Delete(dirs[i], true); } catch { /* in use: next time */ }
             }
         }
@@ -340,19 +366,24 @@ namespace Core.Recording
             Spent("commands", started);
         }
 
+        // a command type's fields and properties, looked up once (commands come by the hundred in an hour)
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, (FieldInfo[] Fields, PropertyInfo[] Properties)> members =
+            new System.Collections.Concurrent.ConcurrentDictionary<Type, (FieldInfo[], PropertyInfo[])>();
+
         static string Fields(object o)
         {
             var sb = new StringBuilder();
-            var type = o.GetType();
-            foreach (var f in type.GetFields(BindingFlags.Public | BindingFlags.Instance))
+            var (fields, properties) = members.GetOrAdd(o.GetType(), t => (t.GetFields(BindingFlags.Public | BindingFlags.Instance),
+                Array.FindAll(t.GetProperties(BindingFlags.Public | BindingFlags.Instance),
+                    p => p.CanRead && p.GetIndexParameters().Length == 0 && p.Name != "EstimatedNetworkSize")));
+            foreach (var f in fields)
             {
                 if (sb.Length > 0) sb.Append(' ');
                 sb.Append(f.Name).Append('=').Append(Value(f.GetValue(o)));
                 if (sb.Length > 4000) return sb.ToString();
             }
-            foreach (var p in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            foreach (var p in properties)
             {
-                if (!p.CanRead || p.GetIndexParameters().Length > 0 || p.Name == "EstimatedNetworkSize") continue;
                 object v;
                 try { v = p.GetValue(o); } catch { continue; }
                 if (sb.Length > 0) sb.Append(' ');

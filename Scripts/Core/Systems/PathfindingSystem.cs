@@ -515,6 +515,134 @@ namespace Core.Systems
 
         #endregion
 
+        #region Many starts, one goal
+
+        /// <summary>
+        /// Prepares paths from many starts to one goal (an army of hundreds gathering, a tooltip per unit): one search
+        /// outward from the goal, after which FindPathToGoal answers each start by walking the shortest roads only.
+        /// The paths are the very ones FindPathWithOptions gives with the same calculator and context, ties included, so
+        /// callers may mix the two. Needs step costs above zero and a graph whose links go both ways. Forbidden and
+        /// avoided provinces, the length limit, the cache and the legacy validator play no part here.
+        /// Good only while what the calculator reads stays the same: the caller prepares it again after a change.
+        /// </summary>
+        public void PrepareGoal(ushort goal, IMovementCostCalculator calculator, PathContext context)
+        {
+            EnsureManagedBuffers();
+            int size = mSeen.Length;
+            if (gDist == null || gDist.Length != size)
+            {
+                gDist = new long[size];
+                gSeen = new int[size];
+                gOnRoad = new int[size];
+                gStamp = gRoadStamp = 0;
+            }
+            if (++gStamp == int.MaxValue) { System.Array.Clear(gSeen, 0, size); gStamp = 1; }
+            gGoal = goal;
+            gCalculator = calculator;
+            gContext = context;
+            gGraphVersion = mGraphVersion;
+            if (goal == 0 || goal >= size || !calculator.CanTraverse(goal, context)) return;
+            totalSearches++;
+            mHeapCount = 0;
+            gSeen[goal] = gStamp;
+            gDist[goal] = 0;
+            HeapPush(0, goal);
+            while (mHeapCount > 0)
+            {
+                long f = mHeapF[0];
+                ushort current = HeapPop();
+                if (f != gDist[current]) continue;      // stale heap entry
+                for (int i = mOffsets[current], end = mOffsets[current + 1]; i < end; i++)
+                {
+                    ushort n = mNeighbors[i];
+                    if (gSeen[n] == gStamp && gDist[n] <= f || !calculator.CanTraverse(n, context)) continue;
+                    FixedPoint64 cost = calculator.GetMovementCost(n, current, context);
+                    if (cost == FixedPoint64.MaxValue) continue;
+                    long d = f + cost.RawValue;
+                    if (gSeen[n] == gStamp && gDist[n] <= d) continue;
+                    gSeen[n] = gStamp;
+                    gDist[n] = d;
+                    HeapPush(d, n);
+                }
+            }
+        }
+
+        /// <summary>The path from start to the goal of the last PrepareGoal (start first), or null when there is none.
+        /// As in FindPathWithOptions the start needn't be enterable: the unit is there already.</summary>
+        public List<ushort> FindPathToGoal(ushort start)
+        {
+            if (gDist == null || gGraphVersion != adjacencySystem.Version || start == 0 || start >= gSeen.Length || start == gGoal) return null;
+            // the start's own distance by its steps: it may stand where it could no longer enter
+            long whole = long.MaxValue;
+            for (int i = mOffsets[start], end = mOffsets[start + 1]; i < end; i++)
+                if (StepToGoal(start, mNeighbors[i], out long d) && d < whole) whole = d;
+            if (whole == long.MaxValue) return null;
+
+            // every province on a shortest road from the start
+            if (++gRoadStamp == int.MaxValue) { System.Array.Clear(gOnRoad, 0, gOnRoad.Length); gRoadStamp = 1; }
+            gRoads.Clear();
+            gRoads.Add(start);
+            gOnRoad[start] = gRoadStamp;
+            for (int at = 0; at < gRoads.Count; at++)
+            {
+                ushort p = gRoads[at];
+                if (p == gGoal) continue;
+                long left = p == start ? whole : gDist[p];
+                for (int i = mOffsets[p], end = mOffsets[p + 1]; i < end; i++)
+                {
+                    ushort n = mNeighbors[i];
+                    if (gOnRoad[n] == gRoadStamp || !StepToGoal(p, n, out long d) || d != left) continue;
+                    gOnRoad[n] = gRoadStamp;
+                    gRoads.Add(n);
+                }
+            }
+
+            // back from the goal, choosing among equals as the search from the start does: it keeps the parent it
+            // settled first, the one nearest the start, then the lowest id
+            var path = new List<ushort> { gGoal };
+            for (ushort p = gGoal; p != start;)
+            {
+                ushort best = 0;
+                long bestLeft = -1;
+                for (int i = mOffsets[p], end = mOffsets[p + 1]; i < end; i++)
+                {
+                    ushort q = mNeighbors[i];
+                    if (gOnRoad[q] != gRoadStamp || q == gGoal) continue;
+                    long left = q == start ? whole : gDist[q];
+                    if (left < bestLeft || left == bestLeft && q > best) continue;
+                    if (!StepToGoal(q, p, out long d) || d != left) continue;
+                    best = q;
+                    bestLeft = left;
+                }
+                if (best == 0) return null;             // a link that goes one way only
+                path.Add(best);
+                p = best;
+            }
+            path.Reverse();
+            return path;
+        }
+
+        // the way left to the goal from `from` when it steps into `to`; false: no road that way
+        private bool StepToGoal(ushort from, ushort to, out long left)
+        {
+            left = 0;
+            if (gSeen[to] != gStamp) return false;
+            FixedPoint64 cost = gCalculator.GetMovementCost(from, to, gContext);
+            if (cost == FixedPoint64.MaxValue) return false;
+            left = cost.RawValue + gDist[to];
+            return true;
+        }
+
+        private long[] gDist;               // the way left to gGoal (FixedPoint64 raw), valid where gSeen == gStamp
+        private int[] gSeen, gOnRoad;
+        private int gStamp, gRoadStamp, gGraphVersion = -1;
+        private ushort gGoal;
+        private IMovementCostCalculator gCalculator;
+        private PathContext gContext;
+        private readonly List<ushort> gRoads = new List<ushort>(256);
+
+        #endregion
+
         #region Properties & Statistics
 
         public bool IsInitialized => isInitialized;
