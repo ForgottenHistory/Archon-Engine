@@ -366,19 +366,24 @@ namespace Core.Recording
             Spent("commands", started);
         }
 
+        // a command type's fields and properties, looked up once (commands come by the hundred in an hour)
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, (FieldInfo[] Fields, PropertyInfo[] Properties)> members =
+            new System.Collections.Concurrent.ConcurrentDictionary<Type, (FieldInfo[], PropertyInfo[])>();
+
         static string Fields(object o)
         {
             var sb = new StringBuilder();
-            var type = o.GetType();
-            foreach (var f in type.GetFields(BindingFlags.Public | BindingFlags.Instance))
+            var (fields, properties) = members.GetOrAdd(o.GetType(), t => (t.GetFields(BindingFlags.Public | BindingFlags.Instance),
+                Array.FindAll(t.GetProperties(BindingFlags.Public | BindingFlags.Instance),
+                    p => p.CanRead && p.GetIndexParameters().Length == 0 && p.Name != "EstimatedNetworkSize")));
+            foreach (var f in fields)
             {
                 if (sb.Length > 0) sb.Append(' ');
                 sb.Append(f.Name).Append('=').Append(Value(f.GetValue(o)));
                 if (sb.Length > 4000) return sb.ToString();
             }
-            foreach (var p in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            foreach (var p in properties)
             {
-                if (!p.CanRead || p.GetIndexParameters().Length > 0 || p.Name == "EstimatedNetworkSize") continue;
                 object v;
                 try { v = p.GetValue(o); } catch { continue; }
                 if (sb.Length > 0) sb.Append(' ');

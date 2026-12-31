@@ -143,11 +143,17 @@ namespace Core.Recording
             return default;
         }
 
+        readonly List<ProfilerRecorderHandle> handles = new List<ProfilerRecorderHandle>();
+        int handlesKnown = -1;
+
         /// <summary>Unity's markers appear as they are first used, so they are looked for again with every row.</summary>
         void FindMarkers()
         {
-            var handles = new List<ProfilerRecorderHandle>();
+            handles.Clear();
             ProfilerRecorderHandle.GetAvailable(handles);
+            // describing thousands of them takes 10 ms and more: only when there are new ones
+            if (handles.Count == handlesKnown) return;
+            handlesKnown = handles.Count;
             foreach (var h in handles)
             {
                 var d = ProfilerRecorderHandle.GetDescription(h);
