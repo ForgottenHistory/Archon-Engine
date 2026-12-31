@@ -301,6 +301,51 @@ namespace Engine
             }
         }
 
+        /// <summary>
+        /// The game view to a PNG, read at the end of a frame. ScreenCapture.CaptureScreenshot isn't used: it is carried out
+        /// later, by whichever editor view draws next, and logs an error (which may pause Play) when that one is small.
+        /// </summary>
+        static System.Collections.IEnumerator Screenshot(Request r, string path, float settle)
+        {
+#if UNITY_EDITOR
+            // no frames run while the editor is paused: answer at once instead of leaving the caller waiting
+            void OnPause(UnityEditor.PauseState state)
+            {
+                if (state == UnityEditor.PauseState.Paused && !r.Answered) r.Fail("no screenshot: Unity was paused (an error in the console?)");
+            }
+            UnityEditor.EditorApplication.pauseStateChanged += OnPause;
+            try
+            {
+#endif
+            // panels slide and fade in (UI transitions, a camera easing in): wait for them so the picture shows
+            // the layout a click would hit
+            float shootAt = Time.realtimeSinceStartup + settle;
+            float until = shootAt + 10f;
+            var endOfFrame = new WaitForEndOfFrame();
+            while (!r.Answered)
+            {
+                yield return endOfFrame;
+                if (r.Answered) yield break;
+                if (Time.realtimeSinceStartup < shootAt) continue;
+                var target = RenderTexture.active;
+                if (target != null && (target.width < Screen.width || target.height < Screen.height))
+                {
+                    // another view's target: reading the screen from it would log an error
+                    if (Time.realtimeSinceStartup > until) r.Fail($"no screenshot: the game view isn't drawn (target {target.width}x{target.height}, screen {Screen.width}x{Screen.height})");
+                    continue;
+                }
+                var texture = ScreenCapture.CaptureScreenshotAsTexture();
+                if (texture == null) { r.Fail("no screenshot: Unity gave no picture"); yield break; }
+                try { File.WriteAllBytes(path, texture.EncodeToPNG()); r.Reply(path); }
+                catch (Exception e) { r.Fail($"{e.GetType().Name}: {e.Message}"); }
+                finally { UnityEngine.Object.Destroy(texture); }
+            }
+#if UNITY_EDITOR
+            }
+            finally { UnityEditor.EditorApplication.pauseStateChanged -= OnPause; }
+#endif
+        }
+
         // ---- built-in commands ----
 
         static void RegisterBuiltIns()
@@ -427,24 +472,8 @@ namespace Engine
                 path = Path.GetFullPath(path);
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
                 if (File.Exists(path)) File.Delete(path);
-                // panels slide and fade in (UI transitions, a camera easing in): wait for them so the picture shows
-                // the layout a click would hit
-                float shootAt = Time.realtimeSinceStartup + (now ? 0f : SettleSeconds);
-                bool shot = false;
-                float until = shootAt + 10f;
-                Until(r, () =>
-                {
-                    if (!shot)
-                    {
-                        if (Time.realtimeSinceStartup < shootAt) return false;
-                        ScreenCapture.CaptureScreenshot(path);
-                        shot = true;
-                        return false;
-                    }
-                    if (File.Exists(path) && new FileInfo(path).Length > 0) { r.Reply(path); return true; }
-                    if (Time.realtimeSinceStartup > until) { r.Fail("the screenshot was not written"); return true; }
-                    return false;
-                });
+                if (pump == null) { r.Fail("the bridge is not running"); return; }
+                pump.StartCoroutine(Screenshot(r, path, now ? 0f : SettleSeconds));
             });
             Register("hover", "hover [FX FY | off]: the pointer at a screen fraction (0 0 = bottom left) instead of the mouse, for a screenshot of a tooltip: the tooltip layer's pointer, and a pointer move to the UI element there (links in its text, such as terms, open their own tooltip); off gives it back", r =>
             {

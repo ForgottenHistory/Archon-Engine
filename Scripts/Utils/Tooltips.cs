@@ -175,6 +175,8 @@ namespace Utils
         public float RefreshSeconds = 0.25f;
         /// <summary>The tooltip's corner from the pointer, in panel pixels.</summary>
         public Vector2 Offset = new Vector2(18f, 18f);
+        /// <summary>A tooltip that opens upwards clears an element up to this tall, by ClearGap (panel pixels).</summary>
+        public float ClearHeight = 64f, ClearGap = 6f;
         /// <summary>How far the pointer may move over the world and still count as resting (for the delayed part).</summary>
         public float WorldMoveTolerance = 4f;
 
@@ -667,7 +669,13 @@ namespace Utils
             if (float.IsNaN(size.x) || float.IsNaN(area.width)) return;
             float x = at.x + Offset.x, y = at.y + Offset.y;
             if (x + size.x > area.width) x = at.x - size.x - 4f;     // no room on the right: the pointer's left
-            if (y + size.y > area.height) y = at.y - size.y - 4f;    // no room below: above the pointer
+            if (y + size.y > area.height)                            // no room below: above the pointer
+            {
+                float top = at.y;
+                // and above a small element (a button in a row at the screen's edge), so its neighbours stay in view
+                if (l.Index == 0 && owner != null && owner.worldBound.height <= ClearHeight) top = Mathf.Min(top, owner.worldBound.yMin - ClearGap);
+                y = top - size.y - 4f;
+            }
             l.Box.style.left = Mathf.Max(0f, x);
             l.Box.style.top = Mathf.Max(0f, y);
             if (Time.frameCount >= l.RevealFrame) l.Box.style.visibility = Visibility.Visible;
